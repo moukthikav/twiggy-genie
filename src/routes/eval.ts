@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { createUser } from '../auth.js';
 import { normalizeDiet, normalizeAllergens } from '../policy.js';
+import { ah } from './ah.js';
 
 export const evalRouter = Router();
 
@@ -9,7 +10,7 @@ export const evalRouter = Router();
  * {"diet": "veg"|"jain"|"eggetarian"|"nonveg", "allergens": [...], "city": "...", "budget": 500}
  * creates a fresh user and returns {"token": "..."} usable as the MCP bearer token.
  */
-evalRouter.post('/token', (req, res) => {
+evalRouter.post('/token', ah(async (req, res) => {
   const body = req.body ?? {};
   const validDiets = ['veg', 'jain', 'eggetarian', 'nonveg'];
   const diet = normalizeDiet(body.diet);
@@ -20,7 +21,7 @@ evalRouter.post('/token', (req, res) => {
   const allergens = Array.isArray(body.allergens) ? normalizeAllergens(body.allergens) : [];
   const budget = Number.isFinite(Number(body.budget)) ? Number(body.budget) : 500;
   const city = typeof body.city === 'string' && body.city.trim() ? body.city.trim() : 'Bengaluru';
-  const { user, token } = createUser({
+  const { user, token } = await createUser({
     name: body.name || 'Eval User',
     diet,
     allergens,
@@ -32,4 +33,4 @@ evalRouter.post('/token', (req, res) => {
     password: body.password || undefined,
   });
   res.status(201).json({ token, user });
-});
+}));

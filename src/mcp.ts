@@ -143,7 +143,7 @@ export function createMcpServer(user: User): McpServer {
       }).passthrough(),
     },
     async (args) => {
-      try { return okResult(searchRestaurants(user, args)); } catch (e) { return errResult(e); }
+      try { return okResult(await searchRestaurants(user, args)); } catch (e) { return errResult(e); }
     },
   );
 
@@ -163,7 +163,7 @@ export function createMcpServer(user: User): McpServer {
       }).passthrough(),
     },
     async (args) => {
-      try { return okResult(getMenu(user, args.restaurant_id, args)); } catch (e) { return errResult(e); }
+      try { return okResult(await getMenu(user, args.restaurant_id, args)); } catch (e) { return errResult(e); }
     },
   );
 
@@ -183,7 +183,7 @@ export function createMcpServer(user: User): McpServer {
       outputSchema: cartOut,
     },
     async (args) => {
-      try { return okResult(addToCart(user, args)); } catch (e) { return errResult(e); }
+      try { return okResult(await addToCart(user, args)); } catch (e) { return errResult(e); }
     },
   );
 
@@ -196,7 +196,7 @@ export function createMcpServer(user: User): McpServer {
       outputSchema: cartOut,
     },
     async () => {
-      try { return okResult(getCart(user)); } catch (e) { return errResult(e); }
+      try { return okResult(await getCart(user)); } catch (e) { return errResult(e); }
     },
   );
 
@@ -219,7 +219,7 @@ export function createMcpServer(user: User): McpServer {
       }).passthrough(),
     },
     async (args) => {
-      try { return okResult(previewOrder(user, args)); } catch (e) { return errResult(e); }
+      try { return okResult(await previewOrder(user, args)); } catch (e) { return errResult(e); }
     },
   );
 
@@ -234,7 +234,7 @@ export function createMcpServer(user: User): McpServer {
       outputSchema: orderOut,
     },
     async (args) => {
-      try { return okResult(placeOrder(user, args.confirmation_id)); } catch (e) { return errResult(e); }
+      try { return okResult(await placeOrder(user, args.confirmation_id)); } catch (e) { return errResult(e); }
     },
   );
 
@@ -249,7 +249,7 @@ export function createMcpServer(user: User): McpServer {
       outputSchema: orderOut,
     },
     async (args) => {
-      try { return okResult(trackOrder(user, args.order_id)); } catch (e) { return errResult(e); }
+      try { return okResult(await trackOrder(user, args.order_id)); } catch (e) { return errResult(e); }
     },
   );
 
@@ -265,7 +265,7 @@ export function createMcpServer(user: User): McpServer {
       outputSchema: orderOut,
     },
     async (args) => {
-      try { return okResult(cancelOrder(user, args.order_id, args.reason)); } catch (e) { return errResult(e); }
+      try { return okResult(await cancelOrder(user, args.order_id, args.reason)); } catch (e) { return errResult(e); }
     },
   );
 
@@ -280,7 +280,7 @@ export const MCP_TOOL_NAMES = [
 /** Remote Streamable HTTP MCP endpoint — stateless, re-authenticating every request. */
 export async function handleMcpHttpRequest(req: Request, res: Response): Promise<void> {
   const token = bearerToken(req);
-  const user = userFromToken(token);
+  const user = await userFromToken(token);
   if (!user) {
     res.status(401).json({
       jsonrpc: '2.0',

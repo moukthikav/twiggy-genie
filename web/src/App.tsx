@@ -52,9 +52,30 @@ export default function App() {
   const [hinglish, setHinglish] = useState(false);
   const [voiceOn, setVoiceOn] = useState(false);
   const [groupCode, setGroupCode] = useState<string | null>(null);
+  const [joinCode] = useState<string | null>(() => {
+    const m = window.location.pathname.match(/^\/join\/([A-Za-z0-9]+)\/?$/);
+    return m ? m[1].toUpperCase() : null;
+  });
+  const [groupInfo, setGroupInfo] = useState<any>(null);
+  const [groupDish, setGroupDish] = useState('');
+  const [groupQty, setGroupQty] = useState(1);
+  const [groupMsg, setGroupMsg] = useState('');
   const chatEnd = useRef<HTMLDivElement>(null);
+  const lastStatusRef = useRef<string | null>(null);
 
   useEffect(() => { chatEnd.current?.scrollIntoView({ behavior: 'smooth' }); }, [messages, busy]);
+
+  function applyOrderUpdate(next: Order) {
+    const prev = lastStatusRef.current;
+    lastStatusRef.current = next.status;
+    setOrder(next);
+    if (prev && prev !== next.status) {
+      setMessages((m) => [...m, {
+        id: 'status-' + Date.now(), role: 'assistant', tools: [],
+        text: `📦 Live update: order **${next.id}** is now **${next.status.replaceAll('_', ' ')}**.`,
+      }]);
+    }
+  }
 
   useEffect(() => {
     if (!token) { setUser(null); return; }
@@ -65,24 +86,52 @@ export default function App() {
     }).catch(() => { localStorage.removeItem('twiggy_token'); setToken(null); });
   }, [token]);
 
-  // Live order status pushed into chat (G3).
+  // Friends opening a shared group-cart link (/join/CODE) see the owner's cart and can add dishes.
+  useEffect(() => {
+    if (!token || !joinCode) return;
+    api(`/api/groups/${joinCode}`, token)
+      .then(setGroupInfo)
+      .catch((e) => setGroupMsg((e as Error).message));
+  }, [token, joinCode]);
+
+  async function addGroupDish(e: React.FormEvent) {
+    e.preventDefault();
+    if (!token || !joinCode || !groupDish.trim()) return;
+    setGroupMsg('');
+    try {
+      const d = await api(`/api/groups/${joinCode}/add`, token,
+        { dish_id: groupDish.trim().toUpperCase(), quantity: Math.max(1, Number(groupQty) || 1) }, 'POST');
+      setGroupMsg(`Added by ${d.added_by}. Shared cart total ₹${d.cart.total}.`);
+      setGroupDish('');
+      setGroupInfo(await api(`/api/groups/${joinCode}`, token));
+    } catch (err) { setGroupMsg((err as Error).message); }
+  }
+
+  // Live order status pushed into chat (G3) via SSE when available.
   useEffect(() => {
     if (!token) return;
     const es = new EventSource(`${API}/api/genie/stream?token=${encodeURIComponent(token)}`);
     es.onmessage = (ev) => {
       try {
         const data = JSON.parse(ev.data);
-        if (data.type === 'order_status' && data.order) {
-          setOrder(data.order);
-          setMessages((prev) => [...prev, {
-            id: 'status-' + Date.now(), role: 'assistant', tools: [],
-            text: `📦 Live update: order **${data.order.id}** is now **${data.order.status.replaceAll('_', ' ')}**.`,
-          }]);
-        }
+        if (data.type === 'order_status' && data.order) applyOrderUpdate(data.order);
       } catch { /* ignore */ }
     };
+    es.onerror = () => { /* polling fallback below keeps tracking alive */ };
     return () => es.close();
   }, [token]);
+
+  // Polling fallback for hosts where long-lived SSE is unavailable (serverless).
+  // Tracking a serverless order also advances the simulator, so status still changes live.
+  useEffect(() => {
+    if (!token || !order || order.status === 'DELIVERED' || order.status === 'CANCELLED') return;
+    const orderId = order.id;
+    const poll = async () => {
+      try { applyOrderUpdate(await api(`/api/orders/${orderId}/track`, token)); } catch { /* ignore */ }
+    };
+    const timer = setInterval(() => { void poll(); }, 4000);
+    return () => clearInterval(timer);
+  }, [token, order?.id, order?.status]);
 
   function signIn(data: { token: string; user: UserProfile }) {
     localStorage.setItem('twiggy_token', data.token);
@@ -93,6 +142,7 @@ export default function App() {
     setCart(null);
     setPreview(null);
     setOrder(null);
+    lastStatusRef.current = null;
     setAuthError('');
   }
 
@@ -193,7 +243,7 @@ export default function App() {
             } : m));
           } else if (ev.type === 'cart') setCart(ev.cart);
           else if (ev.type === 'preview') setPreview(ev.preview);
-          else if (ev.type === 'order') { setOrder(ev.order); setPreview(null); }
+          else if (ev.type === 'order') { lastStatusRef.current = ev.order.status; setOrder(ev.order); setPreview(null); }
           else if (ev.type === 'error') {
             fullText += `\n\n⚠️ ${ev.message}`;
             setMessages((prev) => prev.map((m) => m.id === assistantId ? { ...m, text: fullText } : m));
@@ -285,6 +335,30 @@ export default function App() {
           <button onClick={shareGroup} className="chip">👥 Share group cart</button>
           {groupCode && <div className="share-link">Shared link: <a href={groupCode}>{groupCode}</a></div>}
         </div>
+        {joinCode && (
+          <div className="group-card">
+            <div className="group-title">👥 Group cart <span className="muted">· {joinCode}</span></div>
+            {groupInfo ? (
+              <>
+                <div className="muted">Owner: {groupInfo.owner.name} · {groupInfo.owner.city} · {groupInfo.owner.diet.toUpperCase()}</div>
+                <div className="muted">Allergens: {groupInfo.owner.allergens.length ? groupInfo.owner.allergens.join(', ') : 'none'}</div>
+                <div className="muted">{groupInfo.cart.item_count} items · ₹{groupInfo.cart.total}</div>
+                {groupInfo.cart.items.map((i: any) => (
+                  <div key={i.dish_id} className="muted">{i.quantity} × {i.name} <code>{i.dish_id}</code></div>
+                ))}
+                <form className="group-form" onSubmit={addGroupDish}>
+                  <input value={groupDish} onChange={(e) => setGroupDish(e.target.value)} placeholder="Dish ID e.g. D0001" />
+                  <input type="number" min={1} max={20} value={groupQty} onChange={(e) => setGroupQty(Number(e.target.value))} />
+                  <button className="chip" type="submit" disabled={!groupDish.trim()}>Add</button>
+                </form>
+                <div className="muted">Owner’s diet and allergen guardrails are enforced on every add.</div>
+                {groupMsg && <div className="group-msg">{groupMsg}</div>}
+              </>
+            ) : (
+              <div className="muted">{groupMsg || 'Loading shared cart…'}</div>
+            )}
+          </div>
+        )}
         <div className="side-foot">
           <div className="mcp-badge">MCP · Streamable HTTP</div>
           <code>/mcp</code>

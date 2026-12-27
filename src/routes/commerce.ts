@@ -1,4 +1,4 @@
-import { Router } from 'express';
+import { Router, type Response } from 'express';
 import type { AuthedRequest } from '../auth.js';
 import { requireAuth } from '../auth.js';
 import {
@@ -17,22 +17,24 @@ import {
   trackOrder,
 } from '../commerce.js';
 import { rows } from '../db.js';
+import { ah } from './ah.js';
 
 export const commerceRouter = Router();
 commerceRouter.use(requireAuth);
 
-function handle(fn: (req: AuthedRequest) => unknown) {
-  return (req: AuthedRequest, res: import('express').Response) => {
-    try {
-      res.json(fn(req));
-    } catch (err) {
-      if (err instanceof CommerceError) {
-        res.status(err.httpStatus).json({ error: err.code, message: err.message, ...err.details });
-      } else {
-        console.error('[commerce]', err);
-        res.status(500).json({ error: 'INTERNAL_ERROR', message: (err as Error).message });
-      }
-    }
+function handle(fn: (req: AuthedRequest) => Promise<unknown>) {
+  return (req: AuthedRequest, res: Response) => {
+    fn(req).then(
+      (data) => res.json(data),
+      (err) => {
+        if (err instanceof CommerceError) {
+          res.status(err.httpStatus).json({ error: err.code, message: err.message, ...err.details });
+        } else {
+          console.error('[commerce]', err);
+          res.status(500).json({ error: 'INTERNAL_ERROR', message: (err as Error).message });
+        }
+      },
+    );
   };
 }
 
@@ -62,9 +64,9 @@ commerceRouter.get('/restaurants/:id/menu', handle((req) => getMenu(req.user!, r
   sort: req.query.sort as 'price_asc' | 'price_desc' | 'rating_desc' | 'eta_asc' | 'spice_desc' | undefined,
 })));
 
-commerceRouter.get('/cities', (_req, res) => {
-  res.json({ cities: rows<{ city: string }>('SELECT city FROM city_centers ORDER BY city').map((r) => r.city) });
-});
+commerceRouter.get('/cities', ah(async (_req, res) => {
+  res.json({ cities: (await rows<{ city: string }>('SELECT city FROM city_centers ORDER BY city')).map((r) => r.city) });
+}));
 
 commerceRouter.get('/cart', handle((req) => getCart(req.user!)));
 commerceRouter.post('/cart', handle((req) => addToCart(req.user!, req.body ?? {})));

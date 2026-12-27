@@ -1,9 +1,11 @@
-node_modules/
+﻿node_modules/
 dist/
 web/dist/
-data/
+public/
+/data/
 .env
 .env.local
 *.log
 .DS_Store
 Thumbs.db
+.vercel

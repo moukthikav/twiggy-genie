@@ -242,19 +242,19 @@ test('M4: parseIntent does not misread dish ingredients as allergens', async () 
 
 // ── Order simulator & group orders ───────────────────────────────────────────
 test('M2: order status simulator advances and stops at DELIVERED', async () => {
-  const { user } = auth.createUser({
+  const { user } = await auth.createUser({
     name: 'Sim User', email: `sim-${Date.now()}@twiggy.app`, password: 'secret123',
     city: 'Delhi', diet: 'veg', allergens: [], budget: 500,
   });
-  const menu = commerce.getMenu(user, 'R001', { only_allowed: true });
-  commerce.addToCart(user, { dish_id: menu.dishes[0].id });
-  const preview = commerce.previewOrder(user, {});
-  const order = commerce.placeOrder(user, preview.confirmation_id);
+  const menu = await commerce.getMenu(user, 'R001', { only_allowed: true });
+  await commerce.addToCart(user, { dish_id: menu.dishes[0].id });
+  const preview = await commerce.previewOrder(user, {});
+  const order = await commerce.placeOrder(user, preview.confirmation_id);
   assert.equal(order.status, 'PLACED');
   const statuses = [];
   for (let i = 0; i < 6; i++) {
-    commerce.advanceOrderOneStep(user, order.id);
-    statuses.push(commerce.trackOrder(user, order.id).status);
+    await commerce.advanceOrderOneStep(user, order.id);
+    statuses.push((await commerce.trackOrder(user, order.id)).status);
   }
   assert.deepEqual(statuses, ['ACCEPTED', 'PREPARING', 'OUT_FOR_DELIVERY', 'DELIVERED', 'DELIVERED', 'DELIVERED']);
 });

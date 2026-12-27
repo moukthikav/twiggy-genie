@@ -33,7 +33,8 @@ This document explains how the pieces fit together, where every guardrail is enf
         ──────────────┼──► /api/auth, /api/cart │ place, track,    │   ETA, sanitize
                       │    /api/orders, /api/eval│ simulator        │            │
                       │    /api/genie, /api/groups└────────┬────────┘            │
-                      │                                    │ node:sqlite        │
+                      │                                    │ node:sqlite local  │
+                      │                                    │ Turso/libSQL remote│
   Eval / smoke scripts│  POST /api/genie/chat (SSE)         ▼                    │
         ──────────────┼──► Genie agent (src/genie/agent.ts) ──► InMemoryTransport │
                       │       │  same MCP Client/ToolRunner        │             │
@@ -42,7 +43,7 @@ This document explains how the pieces fit together, where every guardrail is enf
                       │  GET /api/genie/stream (SSE) ◄──────┘ events bus        │
                       └──────────────────────────────────────────────────────────┘
                                           │
-                                   data/twiggy.db
+                                   data/twiggy.db (local)  ·  Turso libSQL (hosted)
                               (seeded from dataset/twiggy_genie_v1)
 ```
 
@@ -52,13 +53,14 @@ This document explains how the pieces fit together, where every guardrail is enf
 
 | File | Responsibility |
 |---|---|
-| `src/server.ts` | Bootstrap. Initialises schema/seeding; mounts `/mcp` **before** `express.json()` (the SDK transport reads the raw request stream itself), then JSON parsing, routers, static web UI, error handler, port listener, and the background order-simulator tick (every 4 s). Router order matters: `/api/genie` and `/api/groups` are mounted before the catch-all `/api` commerce router because the latter applies bearer auth to everything beneath it (and the SSE live-tracking route authenticates via `?token=` itself). |
-| `src/db.ts` | Opens `node:sqlite` `DatabaseSync` at `data/twiggy.db`, creates tables/indexes, exports `row`/`rows`/`run`/`db`. |
-| `src/seed.ts` | Idempotent seeding: 120 restaurants, 3,000 dishes, city centres/addresses. |
+| `src/server.ts` | Bootstrap. Top-level `await seedDatabase()` completes before the app handles requests (works for the local server and a Vercel Function cold start). Mounts `/mcp` **before** `express.json()` (the SDK transport reads the raw request stream itself), then JSON parsing, routers, static web UI from `public/`, error handler, port listener, and the background order-simulator tick (every 4 s). Router order matters: `/api/genie` and `/api/groups` are mounted before the catch-all `/api` commerce router because the latter applies bearer auth to everything beneath it (and the SSE live-tracking route authenticates via `?token=` itself). Exports `app` as both named and default export; when `VERCEL` is set, `app.listen()` and the simulator tick are skipped. |
+| `src/db.ts` | Async, dual-backend database layer. Local: built-in `node:sqlite` `DatabaseSync` at `TWIGGY_DB_PATH || data/twiggy.db` (on Vercel without Turso: `/tmp/twiggy.db`). Remote: when `TURSO_DATABASE_URL`/`TWIGGY_DATABASE_URL`/`LIBSQL_URL` is set, uses `@libsql/client/web` over HTTP with `TURSO_AUTH_TOKEN`, so state is shared across Function instances. Exports `initSchema`, `row`, `rows`, `run`, `batch` (single atomic write batch remotely, `BEGIN IMMEDIATE … COMMIT` locally), `IS_REMOTE_DB`, `LOCAL_DB_PATH`. |
+| `src/seed.ts` | Idempotent seeding: 120 restaurants, 3,000 dishes, city centres/addresses, using batched `INSERT OR REPLACE` (8 HTTP batches on a fresh remote DB, one count query afterwards). Imports the bundled catalogue module `src/data/catalogue.ts` (generated from the dataset JSON) so Vercel's tracer includes it in the Function bundle. |
 | `src/policy.ts` | Pure functions: diet/allergen checks with name heuristics and aliases, description sanitization, haversine/travel/ETA, order status from elapsed time, confirmation phrase regex, constants (`HARD_ORDER_LIMIT = 2000`, `CONFIRMATION_TTL_MS = 10 min`, `ORDER_STEP_MS = 12 s`, `CANCELLABLE_STATUSES`). |
 | `src/auth.ts` | scrypt password hashing, opaque bearer sessions (SHA-256 hashed tokens in `sessions`), `requireAuth`, `userFromToken`, profile updates, `createUser` (used by signup and eval). |
 | `src/commerce.ts` | All business operations: `searchRestaurants`, `getMenu`, `addToCart` (add / set / replace / remove / clear), `getCart`, `previewOrder`, `placeOrder`, `trackOrder`, `getOrder`, `listOrders`, `cancelOrder`, `advanceOrderStatus`, `advanceOrderOneStep`, `onOrderStatusChange` hook. Throws `CommerceError(code, message, details, httpStatus)`. |
 | `src/mcp.ts` | `createMcpServer(user)` registers the 8 tools with zod input and output schemas (success **and** error payloads validate). `handleMcpHttpRequest` authenticates, builds a fresh server + `StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true })`, connects, and handles the request. `GET`/`DELETE /mcp` return 405. |
+| `src/routes/ah.ts` | Tiny async-handler wrapper: Express 4 does not forward rejected promises, so async route errors reach the error middleware. |
 | `src/routes/eval.ts` | Required contract `POST /api/eval/token` → `{ token, user }` (201), new isolated user per call. |
 | `src/routes/auth.ts` | Signup, login, me, profile patch, logout. |
 | `src/routes/commerce.ts` | Thin REST wrappers over `commerce.ts` with bearer auth. |
@@ -70,6 +72,8 @@ This document explains how the pieces fit together, where every guardrail is enf
 | `web/` | React/Vite single-page UI: auth/quick profile, streaming chat with tool trace, live cart/preview/order panels, Hinglish + voice toggles, group link, suggestions. |
 | `scripts/eval.mjs` | M6 reproducible eval over all 40 intents. |
 | `scripts/mcp-smoke.mjs` | Real MCP SDK client smoke test. |
+| `vercel.json` | Pins `"framework": "express"` so Vercel builds the app as one Express Function (and not Vite-only). |
+| `src/data/` | Bundled TypeScript catalogue (`catalogue.ts`, generated from the dataset JSON) for runtime seeding inside the Vercel Function. Regenerate it if the dataset changes. |
 | `tests/core.test.mjs` | 9 `node:test` unit/integration tests. |
 
 ---
@@ -200,9 +204,9 @@ The same state machine exists server-side for MCP/REST callers as data rules (no
 ## 9. Order simulator & live updates
 
 - Each order stores `placed_at`. `statusFromElapsed(elapsed)` = `ORDER_STATUSES[min(floor(elapsed / 12 s), 4)]`, i.e. `PLACED → ACCEPTED → PREPARING → OUT_FOR_DELIVERY → DELIVERED` over 48 s. `CANCELLED` is terminal and never advanced.
-- `advanceOrderStatus(orderId)` computes the expected status, and if it is ahead of the stored status, updates `orders.status`, inserts an `order_events` row, and fires `onOrderStatusChange(order)`. It is called lazily by `track_order`, `get_order`, `list_orders`, and eagerly by the background tick (every 4 s) and by the Genie SSE stream timer (every 3 s for that user's last 5 orders).
+- `advanceOrderStatus(orderId)` computes the expected status, and if it is ahead of the stored status, updates `orders.status` (conditional `WHERE id = ? AND status = ?`, so two instances cannot duplicate an event), inserts an `order_events` row, and fires `onOrderStatusChange(order)`. It is called lazily by `track_order`, `get_order`, `list_orders`, and eagerly by the background tick (every 4 s) and by the Genie SSE stream timer (every 3 s for that user's last 5 orders). On serverless, only the lazy path runs — which is enough because every read advances the order.
 - `advanceOrderOneStep(user, orderId)` backdates `placed_at` just past the next step boundary and advances — used by tests and `POST /api/orders/:id/advance`.
-- **G3 live chat push:** `src/routes/genie.ts` registers `onOrderStatusChange(order => publish(order.user_id, { type: 'order_status', order }))`. `GET /api/genie/stream?token=…` subscribes the response, emits `connected`, and writes each published event as `data: {...}\n\n` when the event's user matches. The React UI listens with `EventSource` and appends a “📦 Live update …” assistant message plus updates the order card timeline.
+- **G3 live chat push:** `src/routes/genie.ts` registers `onOrderStatusChange(order => publish(order.user_id, { type: 'order_status', order }))`. `GET /api/genie/stream?token=…` subscribes the response, emits `connected`, and writes each published event as `data: {...}\n\n` when the event's user matches. The React UI listens with `EventSource` and appends a “📦 Live update …” assistant message plus updates the order card timeline. Because long-lived SSE is unreliable on serverless, the UI also polls `GET /api/orders/:id/track` every 4 s while an order is active (deduplicated via a `lastStatusRef`), which both refreshes the card and advances the simulator on Vercel.
 - **Genie chat stream:** `POST /api/genie/chat` returns `text/event-stream`-style `data:` frames with event types `start`, `tool_call`, `tool_result`, `cart`, `preview`, `order`, `clarification`, `text_delta`, `done` (`metrics`), `error`. The UI renders `tool_call`/`tool_result` pairs as an expandable trace row, and streams `text_delta` into the assistant bubble.
 
 ---
@@ -249,17 +253,26 @@ The same state machine exists server-side for MCP/REST callers as data rules (no
 - Metrics: `tool_calls` = sum of `metrics.tool_calls` from Genie turns (real MCP calls made by the agent), `latency_ms` = wall time of the chat request(s), `cost_usd` = LLM usage cost reported by the agent (0 for deterministic planner).
 - Output: console pass/fail per intent, summary, and `eval-results.json` with per-intent `reply`, `cart_items`, `cart_total`, `checks`, `violations`, `orders_placed`, `user_id`.
 
-Latest run: **40/40 task success, 0 constraint violations, avg 11.2 tool calls, avg 117 ms, $0.00** (see README and `eval-results.json`).
+Latest run: **40/40 task success, 0 constraint violations, avg 11.2 tool calls, avg 93 ms, $0.00** (see README and `eval-results.json`).
 
 ---
 
 ## 13. Trade-offs & future work
 
 - **Deterministic planner primary.** With no working LLM key available in the build environment, the planner is the dependable path. It is deterministic, fast (~100 ms), free, and makes tool-call counts meaningful. Trade-off: phrasing variety is bounded and novel free-form requests outside the parser's vocabulary fall back to clarifying questions. The optional LLM layer can be enabled with any OpenAI-compatible key for varied phrasing without changing safety.
-- **Stateless MCP with JSON responses.** Great compatibility and simplicity; tools are synchronous SQLite operations so responses finish quickly. Server-push notifications to remote MCP clients (beyond responses) are not implemented; live tracking uses Genie's own SSE stream and `track_order` polling.
+- **Stateless MCP with JSON responses.** Great compatibility and simplicity; tool handlers are async database operations (single joined queries on hot paths, no per-dish N+1 queries) so responses finish quickly on both local SQLite and remote Turso. Server-push notifications to remote MCP clients (beyond responses) are not implemented; live tracking uses Genie's own SSE stream plus polling and `track_order`.
 - **₹0 delivery fee and taxes.** Deliberate simplification so `max_total` checks in the dataset intents are unambiguous; a real system would add fee/tax lines and re-hash them into the confirmation.
 - **Cart across restaurants.** Allowed (ETA is the max line ETA, with a warning) to keep multi-dish flows simple; a real product might restrict to one restaurant per order.
 - **City-centre coordinates.** Address updates change the delivery label, not lat/lng (unless explicitly provided); ETA still uses real restaurant coordinates via haversine + `max(4, round(km × 2))` travel minutes.
-- **In-memory Genie sessions and SSE bus.** Simple and fine for a single process; would move to Redis/DB for multi-instance deployment. (Users, carts, orders, confirmations, auth sessions are already in SQLite.)
+- **In-memory Genie sessions and SSE bus.** Simple and fine for a single process; on multi-instance serverless hosting a follow-up chat turn can land on another instance and lose the pending preview, so the user would need to re-request the cart preview. Would move to Redis/DB for multi-instance deployment. (Users, carts, orders, confirmations and auth sessions are already in SQLite/Turso and shared across instances.)
 - **Substitution when an exact dish is unavailable.** Genie is transparent (“I couldn't find X in <city>, so I picked the closest safe alternative”) and still requires confirmation; this keeps `chicken biryani for two` flows useful in cities where the dataset has no biryani.
 - **Not implemented:** real payments, push notifications, restaurant-side accept/reject controls (the simulator is time-based), voice output beyond browser `speechSynthesis`, native mobile apps.
+
+---
+
+## 14. Deployment on Vercel
+
+- **Entry & build.** `src/server.ts` imports Express and default-exports the app; Vercel's Express preset (`"framework": "express"` in `vercel.json`, overriding Vite auto-detection) runs the project's `npm run build` (tsc → `dist/`, Vite → `public/`), selects `src/server.ts` as the Function entry, traces its imports with `@vercel/nft` (including the bundled catalogue module in `src/data/`), and serves `public/` from the CDN via the `filesystem` route. Unknown paths fall through to `/` and are handled by the Express SPA fallback, so `POST /mcp`, `/api/eval/token` and the UI all live behind one Function.
+- **Database selection.** `IS_REMOTE_DB` is true when a `libsql://`/`https://`/`ws(s)://` URL is present in `TURSO_DATABASE_URL` (or aliases). Remote calls go through `@libsql/client/web` (pure JS, HTTP); local runs keep using synchronous `node:sqlite` behind the same async API. On Vercel without a remote URL, `LOCAL_DB_PATH` defaults to `/tmp/twiggy.db`.
+- **Remote-friendly writes.** `placeOrder` atomically claims the confirmation with one conditional `UPDATE` (`used_at IS NULL AND expires_at >= now AND cart_hash = ? AND total = ?`) and checks `rowsAffected === 1`, then writes the order, initial event and cart clear in a single `batch` write (a transaction on libSQL). Concurrent instances cannot double-use a confirmation or double-place an order.
+- **Serverless caveats.** No `app.listen` and no background interval on Vercel; order status advances on read. SSE is replaced by polling in the UI. In-memory Genie session state is per instance. Without Turso, `/tmp` is ephemeral per instance — fine for a smoke test, not for a reliable remote eval.

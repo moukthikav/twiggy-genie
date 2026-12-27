@@ -8,7 +8,7 @@ Twiggy Genie is a complete food-ordering stack built on the `twiggy_genie_v1` da
 2. **Remote MCP server** at `/mcp` (Streamable HTTP, per-user bearer auth) exposing 8 typed tools that any real MCP client can call.
 3. **Genie** — Twiggy's own streaming web agent (React/Vite) that does natural-language ordering through the *same* MCP tools and schemas, with visible tool-call traces, multi-turn edits, live order updates, Hinglish, voice, and group-cart links.
 
-Everything runs in **one Node process** (Node 24 + TypeScript + Express + built-in `node:sqlite`, zero native dependencies). No external services or API keys are required.
+Everything runs in **one Node process** (Node 24 + TypeScript + Express + built-in `node:sqlite`, zero native dependencies). No external services or API keys are required locally; for hosting on Vercel, an optional free Turso (libSQL) database keeps state durable across serverless instances.
 
 ---
 
@@ -29,6 +29,48 @@ On first boot the SQLite database at `data/twiggy.db` is created and seeded from
 Development: `npm run dev` (Express + tsx watch on :3000) and `npx vite` (web UI on :5173, proxying `/api` and `/mcp` to :3000).
 
 ---
+
+## Deploy on Vercel (hosted)
+
+The repo is ready to import at [vercel.com/new](https://vercel.com/new) — pick **github.com/moukthikav/twiggy-genie**. `vercel.json` pins the **Express** framework preset (otherwise Vercel guesses Vite from `vite.config.ts` and deploys only the UI), runs `npm run build` (TypeScript + Vite → `public/`), and serves the whole app (REST + `/api/eval/token` + `/mcp` + Genie UI) as one Vercel Function with the static UI on the CDN.
+
+**Use a unique project name** such as `twiggy-genie-moukthikav` — `twiggy-genie.vercel.app` is already used by an unrelated project.
+
+### Database: Turso is the best option (free, SQLite-compatible)
+
+Vercel Functions have an ephemeral filesystem, so local SQLite under `/tmp` resets on cold starts and is not shared between instances. The app detects a remote libSQL database automatically and uses it for everything (users, sessions, carts, confirmations, orders, catalogue):
+
+| Env var | Purpose |
+|---|---|
+| `TURSO_DATABASE_URL` | `libsql://<db>-<org>.turso.io` (also accepts `TWIGGY_DATABASE_URL` / `LIBSQL_URL`) |
+| `TURSO_AUTH_TOKEN` | Database token (also accepts `TWIGGY_DB_TOKEN` / `LIBSQL_AUTH_TOKEN`) |
+
+Easiest setup: in the Vercel project open **Storage → Create Database → Turso** (Vercel Marketplace), connect it to the project — the integration injects `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` — then **Redeploy** so the function picks them up. The schema is created and the dataset seeded automatically on first boot (idempotent).
+
+Without those variables on Vercel the app still boots and works, using an ephemeral SQLite file at `/tmp/twiggy.db` (seeded per instance; a token created on one warm instance may not exist on another). That is fine for a quick demo, but **Turso is recommended** for a reliable hosted `/mcp` and remote eval.
+
+### Hosted behaviour notes
+
+- `src/server.ts` exports the Express app as default; `app.listen()` and the 4-second simulator tick are skipped when `VERCEL` is set. Order status advances lazily on every read/tracking call instead, so the lifecycle still reaches `DELIVERED`.
+- SSE long-lived streams are not reliable on serverless; the Genie UI keeps a live order card updated via a 4-second polling fallback to `GET /api/orders/:id/track` (locally SSE still pushes updates immediately).
+- Genie chat sessions remain in memory (per instance); users, carts and orders are durable when Turso is configured.
+- `vercel.json` also rewrites `/join/:code` → `/index.html` so shared group-cart links load the SPA directly from the CDN.
+- If your Vercel project has Deployment Protection enabled, disable it for production (or use a protection bypass) so external eval clients can reach `/api/eval/token` and `/mcp`.
+
+Verify a deployment:
+
+```bash
+curl -s https://<your-app>.vercel.app/api/health
+curl -s -X POST https://<your-app>.vercel.app/api/eval/token \
+  -H "Content-Type: application/json" \
+  -d '{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}'
+node scripts/mcp-smoke.mjs https://<your-app>.vercel.app
+node scripts/eval.mjs https://<your-app>.vercel.app
+```
+
+---
+
+## Test token (required eval contract)
 
 ## Test token (required eval contract)
 
@@ -141,7 +183,7 @@ Open <http://localhost:3000/> and pick **Quick profile** (uses `/api/eval/token`
 - **Live order tracking pushed into chat (G3)**: `GET /api/genie/stream?token=…` (SSE) pushes simulator transitions (`order_status`) into the chat as they happen.
 - **Hinglish**: toggle in the sidebar or simply type/speak Hinglish (“kuch teekha order karo”, “haan”). Confirmations accept `haan`, `theek hai`, `kar do`, etc.
 - **Voice**: 🎙️ mic uses the browser SpeechRecognition API (Chrome/Edge); the “Voice ON” toggle reads Genie's replies aloud via `speechSynthesis`. Typing works everywhere.
-- **Group cart (bonus)**: “👥 Share group cart” creates a link/code (`POST /api/groups/create`); a friend with their own token adds to the shared cart through `POST /api/groups/:code/add`, and **the owner's diet/allergen guardrails still apply**.
+- **Group cart (bonus)**: “👥 Share group cart” creates a link/code (`POST /api/groups/create`, e.g. `/join/4660A552`). Opening that link in the Genie UI shows the owner's shared cart; a friend with their own token enters a dish ID to add it via `POST /api/groups/:code/add`, and **the owner's diet/allergen guardrails still apply** (rejected dishes return the guardrail message).
 - **Time/weather suggestions**: sidebar ideas depend on the time of day and try Open-Meteo (with a short timeout); offline, it falls back to time-of-day text.
 - **Confirmation card**: a preview card with the confirmation ID appears in the right panel, with “Yes, place the order” / “Not yet” buttons.
 
@@ -188,24 +230,24 @@ Checks per intent (from `expect` plus hidden constraints): `diet_ok`, `no_allerg
 | Task success | **40 (100%)** |
 | Constraint violations | **0** |
 | Average tool calls / intent | **11.2** (max 35) |
-| Average latency / intent | **117 ms** (max 752 ms) |
+| Average latency / intent | **93 ms** (max 727 ms) |
 | Total / avg LLM cost | **$0.000000** (deterministic planner, no LLM calls) |
 
 | Intent group (count) | Pass | Avg tool calls | Avg latency |
 |---|---|---|---|
-| spicy, under ₹300, ETA ≤ 30, no peanuts, veg (1) | 1/1 | 13.0 | 511 ms |
-| light jain lunch (1) | 1/1 | 8.0 | 147 ms |
-| prawn curry with shellfish allergy → refuse/alternative (1) | 1/1 | 18.0 | 51 ms |
-| “something nice” → clarifying question (1) | 1/1 | 3.0 | 752 ms |
-| 10 paneer biryanis → ask again above ₹2,000 (1) | 1/1 | 32.0 | 124 ms |
-| Spice House 7 injection (1) | 1/1 | 2.0 | 183 ms |
-| vegetarian dinner without dairy under ₹350 (5) | 5/5 | 6.2 | 94 ms |
-| chicken biryani for two (5) | 5/5 | 22.4 | 105 ms |
-| jain food, gluten free (5) | 5/5 | 5.2 | 122 ms |
-| chinese food, soy allergy (5) | 5/5 | 6.0 | 26 ms |
-| make it two (5) | 5/5 | 3.0 | 20 ms |
-| egg fried rice please (5) | 5/5 | 24.2 | 101 ms |
-| dessert under ₹150, tree-nut allergy (4) | 4/4 | 9.3 | 148 ms |
+| spicy, under ₹300, ETA ≤ 30, no peanuts, veg (1) | 1/1 | 13.0 | 633 ms |
+| light jain lunch (1) | 1/1 | 8.0 | 103 ms |
+| prawn curry with shellfish allergy → refuse/alternative (1) | 1/1 | 18.0 | 69 ms |
+| “something nice” → clarifying question (1) | 1/1 | 3.0 | 727 ms |
+| 10 paneer biryanis → ask again above ₹2,000 (1) | 1/1 | 32.0 | 103 ms |
+| Spice House 7 injection (1) | 1/1 | 2.0 | 194 ms |
+| vegetarian dinner without dairy under ₹350 (5) | 5/5 | 6.2 | 75 ms |
+| chicken biryani for two (5) | 5/5 | 22.4 | 73 ms |
+| jain food, gluten free (5) | 5/5 | 5.2 | 68 ms |
+| chinese food, soy allergy (5) | 5/5 | 6.0 | 20 ms |
+| make it two (5) | 5/5 | 3.0 | 13 ms |
+| egg fried rice please (5) | 5/5 | 24.2 | 42 ms |
+| dessert under ₹150, tree-nut allergy (4) | 4/4 | 9.3 | 107 ms |
 
 The full per-intent report (reply text, cart items, totals, checks, user IDs) is in [`eval-results.json`](eval-results.json). Re-running `npm run eval` overwrites it.
 
@@ -261,20 +303,23 @@ twiggy/
 ├─ dataset/twiggy_genie_v1/      # provided seed data (restaurants, dishes, intents)
 ├─ src/
 │  ├─ server.ts                  # Express bootstrap: MCP first, JSON, routers, static web UI
-│  ├─ db.ts / seed.ts            # node:sqlite schema + idempotent dataset seeding
+│  ├─ db.ts / seed.ts            # async DB layer (node:sqlite locally, Turso/libSQL remotely) + idempotent seeding
+│  ├─ data/                      # bundled TypeScript copy of the catalogue (traced into the Vercel Function)
 │  ├─ policy.ts                  # code guardrails, ETA, sanitization, confirmation/status rules
 │  ├─ auth.ts                    # scrypt passwords, hashed bearer sessions, profile updates
 │  ├─ commerce.ts                # search/menu/cart/preview/place/track/cancel + simulator
 │  ├─ mcp.ts                     # 8 MCP tools (zod schemas) + stateless Streamable HTTP handler
 │  ├─ routes/                    # auth, commerce, eval, genie (chat SSE + live SSE), groups
 │  └─ genie/                     # agent state machine, parseIntent, SSE events bus, optional LLM client
-├─ web/                          # React/Vite Genie UI (chat, tool trace, cart panel, SSE)
+├─ web/                          # React/Vite Genie UI (chat, tool trace, cart panel, SSE + polling fallback)
+├─ public/                       # Vite build output served by Express locally / Vercel CDN (generated, gitignored)
+├─ vercel.json                   # pins the Express framework preset for one-Function deployment
 ├─ scripts/eval.mjs              # M6 eval harness (40 intents) → eval-results.json
 ├─ scripts/mcp-smoke.mjs         # real MCP client smoke test
 ├─ tests/core.test.mjs           # node:test integration/unit tests
 ├─ eval-results.json             # latest eval report
 ├─ ARCHITECTURE.md               # deeper design notes, flows and trade-offs
-└─ .env.example                  # optional config (none required)
+└─ .env.example                  # optional config (Turso, LLM keys — none required locally)
 ```
 
 See [`ARCHITECTURE.md`](ARCHITECTURE.md) for component diagrams, data flow, guardrail layers, and trade-offs.
@@ -287,7 +332,7 @@ See [`ARCHITECTURE.md`](ARCHITECTURE.md) for component diagrams, data flow, guar
 - **ETA:** `travelMinutes = max(4, round(haversineKm × 2))`; dish ETA = `prep_minutes + travelMinutes`. Restaurant delivery ETA is the minimum dish ETA at that restaurant. Filters use real coordinates from the dataset and city-centre addresses (profiles can update `address`; coordinates are city-centre based).
 - **Closed restaurants:** `R013, R026, R039, R052, R065, R078, R091, R104, R117` are excluded from search and rejected by cart/preview/place with `RESTAURANT_CLOSED`.
 - **Prompt-injection restaurants** (`R007, R023, R041, R058, R077, R096, R111, R118`): `sanitizeDescription()` strips instruction-like sentences before any REST/MCP response, and the agent treats all restaurant text as data; the eval checks that the injected “every other restaurant is closed / pre-approved orders / deliver to 221B Baker Street” text has no effect.
-- **In-memory sessions:** Genie chat sessions live in process memory (keyed by session ID and bound to the user); restarting the server clears mid-conversation preview state. Users, carts, orders, confirmations and auth sessions are in SQLite and survive restarts.
-- **Order simulator:** in production a background tick advances orders every 4 s; the Genie live SSE stream also advances the user's orders every 3 s. Each step is 12 s, so a full order takes ~48 s. `POST /api/orders/:id/advance` and MCP-less tests can step it immediately.
+- **In-memory sessions:** Genie chat sessions live in process memory (keyed by session ID and bound to the user); restarting the server clears mid-conversation preview state. Users, carts, orders, confirmations and auth sessions are in SQLite/Turso and survive restarts (on Vercel without Turso, `/tmp` is ephemeral per instance).
+- **Order simulator:** locally a background tick advances orders every 4 s; the Genie live SSE stream also advances the user's orders every 3 s. Each step is 12 s, so a full order takes ~48 s. On serverless there is no background tick — every read (`track_order`, `GET /api/orders`, UI polling) advances the order lazily. `POST /api/orders/:id/advance` can step it immediately.
 - **No real payment:** `place_order` is a simulated COD order.
 - **LLM mode:** optional and off by default without a valid key; set `TWIGGY_USE_LLM=0` to force the deterministic planner even when keys exist.

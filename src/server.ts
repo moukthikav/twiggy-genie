@@ -1,7 +1,7 @@
 import express from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
-import { ROOT_DIR, initSchema, rows } from './db.js';
+import { ROOT_DIR, rows } from './db.js';
 import { seedDatabase } from './seed.js';
 import { handleMcpHttpRequest } from './mcp.js';
 import { authRouter } from './routes/auth.js';
@@ -11,8 +11,9 @@ import { genieRouter } from './routes/genie.js';
 import { groupsRouter } from './routes/groups.js';
 import { advanceOrderStatus } from './commerce.js';
 
-initSchema();
-seedDatabase();
+// Schema + seed complete before the app starts handling requests (top-level await works
+// for both the local server and the Vercel Function cold start).
+await seedDatabase();
 
 export const app = express();
 app.disable('x-powered-by');
@@ -37,14 +38,20 @@ app.delete('/mcp', (_req, res) => {
 
 app.use(express.json({ limit: '2mb' }));
 
-app.get('/api/health', (_req, res) => {
-  const stats = {
-    restaurants: rows<{ c: number }>('SELECT COUNT(*) AS c FROM restaurants')[0].c,
-    dishes: rows<{ c: number }>('SELECT COUNT(*) AS c FROM dishes')[0].c,
-    users: rows<{ c: number }>('SELECT COUNT(*) AS c FROM users')[0].c,
-    orders: rows<{ c: number }>('SELECT COUNT(*) AS c FROM orders')[0].c,
-  };
-  res.json({ ok: true, service: 'twiggy-genie', stats });
+app.get('/api/health', async (_req, res, next) => {
+  try {
+    const stats = (await rows<{ r: number; d: number; u: number; o: number }>(
+      `SELECT (SELECT COUNT(*) FROM restaurants) AS r,
+              (SELECT COUNT(*) FROM dishes) AS d,
+              (SELECT COUNT(*) FROM users) AS u,
+              (SELECT COUNT(*) FROM orders) AS o`,
+    ))[0];
+    res.json({
+      ok: true,
+      service: 'twiggy-genie',
+      stats: { restaurants: stats.r, dishes: stats.d, users: stats.u, orders: stats.o },
+    });
+  } catch (err) { next(err); }
 });
 
 app.use('/api/auth', authRouter);
@@ -54,33 +61,43 @@ app.use('/api/genie', genieRouter);
 app.use('/api/groups', groupsRouter);
 app.use('/api', commerceRouter);
 
-// Serve built Genie web app
-const webDist = path.join(ROOT_DIR, 'web', 'dist');
-if (fs.existsSync(webDist)) {
-  app.use(express.static(webDist));
+// Serve the built Genie web app. Locally this is public/ (built by Vite); on Vercel the
+// CDN serves public/ directly and only API/MCP/unknown routes reach this Function.
+const publicDir = path.join(ROOT_DIR, 'public');
+const legacyWebDist = path.join(ROOT_DIR, 'web', 'dist');
+const staticDir = fs.existsSync(path.join(publicDir, 'index.html'))
+  ? publicDir
+  : (fs.existsSync(path.join(legacyWebDist, 'index.html')) ? legacyWebDist : null);
+if (staticDir) {
+  app.use(express.static(staticDir));
   app.get('*', (req, res, next) => {
     if (req.path.startsWith('/api/') || req.path.startsWith('/mcp')) { next(); return; }
-    res.sendFile(path.join(webDist, 'index.html'));
+    res.sendFile(path.join(staticDir, 'index.html'));
   });
 }
 
 app.use((err: Error, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
   console.error('[server]', err);
+  if (res.headersSent) { res.end(); return; }
   res.status(500).json({ error: 'INTERNAL_ERROR', message: err.message });
 });
 
+const onVercel = Boolean(process.env.VERCEL);
 const port = Number(process.env.PORT ?? 3000);
-if (process.env.TWIGGY_NO_LISTEN !== '1') {
+if (process.env.TWIGGY_NO_LISTEN !== '1' && !onVercel) {
   app.listen(port, () => {
     console.log(`Twiggy Genie listening on http://localhost:${port}`);
     console.log(`MCP endpoint: http://localhost:${port}/mcp`);
     console.log(`Genie web app: http://localhost:${port}/`);
   });
-  // Keep the order-status simulator ticking for live chat updates.
-  setInterval(() => {
+  // Keep the order-status simulator ticking for live chat updates. On serverless there is
+  // no reliable background timer, so status advances lazily on every read instead.
+  setInterval(async () => {
     try {
-      const active = rows<{ id: string }>("SELECT id FROM orders WHERE status NOT IN ('DELIVERED','CANCELLED')");
-      for (const o of active) advanceOrderStatus(o.id);
+      const active = await rows<{ id: string }>("SELECT id FROM orders WHERE status NOT IN ('DELIVERED','CANCELLED')");
+      for (const o of active) await advanceOrderStatus(o.id);
     } catch { /* db busy */ }
   }, 4000);
 }
+
+export default app;

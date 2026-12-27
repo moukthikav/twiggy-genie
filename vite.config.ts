@@ -6,7 +6,7 @@ export default defineConfig({
   root: path.resolve(__dirname, 'web'),
   plugins: [react()],
   build: {
-    outDir: path.resolve(__dirname, 'web', 'dist'),
+    outDir: path.resolve(__dirname, 'public'),
     emptyOutDir: true,
   },
   server: {

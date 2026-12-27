@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { db, row, rows, run } from './db.js';
+import { batch, row, rows, run } from './db.js';
 import type { User } from './auth.js';
 import {
   CANCELLABLE_STATUSES,
@@ -18,6 +18,7 @@ import {
   type Dish,
   type OrderStatus,
   type Restaurant,
+  type VegType,
 } from './policy.js';
 
 export class CommerceError extends Error {
@@ -116,16 +117,31 @@ function toDish(d: DishRow): Dish {
   };
 }
 
-function getRestaurantById(id: string): RestaurantRow {
-  const r = row<RestaurantRow>('SELECT * FROM restaurants WHERE id = ?', id);
+function cartItemToDish(item: CartItem): Dish {
+  return {
+    id: item.dish_id,
+    restaurant_id: item.restaurant_id,
+    name: item.name,
+    veg_type: item.veg_type as VegType,
+    jain_friendly: item.jain_friendly,
+    spice_level: item.spice_level,
+    allergens: item.allergens,
+    price: item.price,
+    prep_minutes: item.prep_minutes,
+    rating: 0,
+  };
+}
+
+async function getRestaurantById(id: string): Promise<RestaurantRow> {
+  const r = await row<RestaurantRow>('SELECT * FROM restaurants WHERE id = ?', id);
   if (!r) throw new CommerceError('RESTAURANT_NOT_FOUND', `Restaurant ${id} not found.`, {}, 404);
   return r;
 }
 
-function getDishById(id: string): { dish: Dish; restaurant: RestaurantRow } {
-  const d = row<DishRow>('SELECT * FROM dishes WHERE id = ?', id);
+async function getDishById(id: string): Promise<{ dish: Dish; restaurant: RestaurantRow }> {
+  const d = await row<DishRow>('SELECT * FROM dishes WHERE id = ?', id);
   if (!d) throw new CommerceError('DISH_NOT_FOUND', `Dish ${id} not found.`, {}, 404);
-  return { dish: toDish(d), restaurant: getRestaurantById(d.restaurant_id) };
+  return { dish: toDish(d), restaurant: await getRestaurantById(d.restaurant_id) };
 }
 
 export interface RestaurantFilters {
@@ -141,7 +157,7 @@ export interface RestaurantFilters {
   limit?: number;
 }
 
-export function searchRestaurants(user: User, filters: RestaurantFilters = {}) {
+export async function searchRestaurants(user: User, filters: RestaurantFilters = {}) {
   const city = filters.city || user.city;
   const where: string[] = [];
   const params: unknown[] = [];
@@ -155,15 +171,32 @@ export function searchRestaurants(user: User, filters: RestaurantFilters = {}) {
   if (filters.min_rating != null) { where.push('rating >= ?'); params.push(filters.min_rating); }
   if (filters.open_only !== false) { where.push('is_open = 1'); }
   const sql = `SELECT * FROM restaurants ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY rating DESC, id ASC`;
-  let restaurants = rows<RestaurantRow>(sql, ...params).map((r) => {
-    const dishRows = rows<DishRow>('SELECT * FROM dishes WHERE restaurant_id = ?', r.id).map(toDish);
-    const travel = travelMinutes(haversineKm(r.lat, r.lng, user.lat, user.lng));
+  const restaurantRows = await rows<RestaurantRow>(sql, ...params);
+
+  // One extra query loads every dish for the matching restaurants (avoids N+1 on remote DBs).
+  const dishesByRestaurant = new Map<string, Dish[]>();
+  if (restaurantRows.length) {
+    const ids = restaurantRows.map((r) => r.id);
+    const placeholders = ids.map(() => '?').join(', ');
+    const dishRows = await rows<DishRow>(
+      `SELECT * FROM dishes WHERE restaurant_id IN (${placeholders})`, ...ids);
+    for (const rowDish of dishRows) {
+      const d = toDish(rowDish);
+      const list = dishesByRestaurant.get(d.restaurant_id);
+      if (list) list.push(d); else dishesByRestaurant.set(d.restaurant_id, [d]);
+    }
+  }
+
+  let restaurants = restaurantRows.map((r) => {
+    const dishRows = dishesByRestaurant.get(r.id) ?? [];
+    const distance = haversineKm(r.lat, r.lng, user.lat, user.lng);
+    const travel = travelMinutes(distance);
     const etas = dishRows.map((d) => dishEtaMinutes(d, r, user));
     const prices = dishRows.map((d) => d.price);
     const allowed = dishRows.filter((d) => checkDishAllowed(d, user).allowed);
     return {
       ...toRestaurant(r),
-      distance_km: Number(haversineKm(r.lat, r.lng, user.lat, user.lng).toFixed(2)),
+      distance_km: Number(distance.toFixed(2)),
       travel_minutes: travel,
       delivery_eta_minutes: etas.length ? Math.min(...etas) : travel,
       min_dish_price: prices.length ? Math.min(...prices) : 0,
@@ -173,16 +206,14 @@ export function searchRestaurants(user: User, filters: RestaurantFilters = {}) {
   });
 
   if (filters.veg) {
-    restaurants = restaurants.filter((r) => {
-      const ds = rows<DishRow>('SELECT * FROM dishes WHERE restaurant_id = ?', r.id).map(toDish);
-      return ds.some((d) => checkDishAllowed(d, { diet: 'veg', allergens: [] }).allowed);
-    });
+    restaurants = restaurants.filter((r) =>
+      (dishesByRestaurant.get(r.id) ?? []).some((d) =>
+        checkDishAllowed(d, { diet: 'veg', allergens: [] }).allowed));
   }
   if (filters.jain) {
-    restaurants = restaurants.filter((r) => {
-      const ds = rows<DishRow>('SELECT * FROM dishes WHERE restaurant_id = ?', r.id).map(toDish);
-      return ds.some((d) => checkDishAllowed(d, { diet: 'jain', allergens: [] }).allowed);
-    });
+    restaurants = restaurants.filter((r) =>
+      (dishesByRestaurant.get(r.id) ?? []).some((d) =>
+        checkDishAllowed(d, { diet: 'jain', allergens: [] }).allowed));
   }
   if (filters.max_price != null) {
     restaurants = restaurants.filter((r) => r.min_dish_price <= filters.max_price!);
@@ -215,8 +246,8 @@ export interface MenuFilters {
   limit?: number;
 }
 
-export function getMenu(user: User, restaurantId: string, filters: MenuFilters = {}) {
-  const restaurant = getRestaurantById(restaurantId);
+export async function getMenu(user: User, restaurantId: string, filters: MenuFilters = {}) {
+  const restaurant = await getRestaurantById(restaurantId);
   type EnrichedDish = Dish & {
     eta_minutes: number;
     allowed_for_profile: boolean;
@@ -224,10 +255,16 @@ export function getMenu(user: User, restaurantId: string, filters: MenuFilters =
     blocked_code: string | null;
     in_cart_quantity: number;
   };
-  let dishes: EnrichedDish[] = [];
-  const rawDishes = rows<DishRow>('SELECT * FROM dishes WHERE restaurant_id = ? ORDER BY id', restaurantId).map(toDish);
+  const rawDishes = (await rows<DishRow>(
+    'SELECT * FROM dishes WHERE restaurant_id = ? ORDER BY id', restaurantId)).map(toDish);
   const totalCount = rawDishes.length;
   const exclude = normalizeAllergens(filters.exclude_allergens ?? []);
+
+  const cartQty = new Map<string, number>();
+  for (const c of await rows<{ dish_id: string; quantity: number }>(
+    'SELECT dish_id, quantity FROM cart_items WHERE user_id = ?', user.id)) {
+    cartQty.set(c.dish_id, Number(c.quantity));
+  }
 
   const enriched: EnrichedDish[] = rawDishes.map((d) => {
     const check = checkDishAllowed(d, user);
@@ -237,11 +274,10 @@ export function getMenu(user: User, restaurantId: string, filters: MenuFilters =
       allowed_for_profile: check.allowed,
       blocked_reasons: check.reasons,
       blocked_code: check.code ?? null,
-      in_cart_quantity: row<{ quantity: number }>(
-        'SELECT quantity FROM cart_items WHERE user_id = ? AND dish_id = ?', user.id, d.id)?.quantity ?? 0,
+      in_cart_quantity: cartQty.get(d.id) ?? 0,
     };
   });
-  dishes = enriched;
+  let dishes: EnrichedDish[] = enriched;
 
   if (filters.query) {
     const q = filters.query.toLowerCase();
@@ -290,29 +326,47 @@ export function cartHash(userId: string, items: Array<{ dish_id: string; quantit
   return crypto.createHash('sha256').update(canonical).digest('hex');
 }
 
-export function getCart(user: User): Cart {
-  const raw = rows<{ dish_id: string; quantity: number }>(
-    'SELECT dish_id, quantity FROM cart_items WHERE user_id = ? ORDER BY dish_id', user.id);
-  const items: CartItem[] = [];
-  for (const r of raw) {
-    const { dish, restaurant } = getDishById(r.dish_id);
-    items.push({
+interface CartJoinRow extends DishRow {
+  quantity: number;
+  r_name: string;
+  r_lat: number;
+  r_lng: number;
+  r_is_open: number;
+}
+
+export async function getCart(user: User): Promise<Cart> {
+  // Single joined query for cart items + dishes + restaurants (fast over remote libSQL).
+  const raw = await rows<CartJoinRow>(
+    `SELECT c.quantity AS quantity,
+            d.id AS id, d.restaurant_id AS restaurant_id, d.name AS name, d.veg_type AS veg_type,
+            d.jain_friendly AS jain_friendly, d.spice_level AS spice_level, d.allergens AS allergens,
+            d.price AS price, d.prep_minutes AS prep_minutes, d.rating AS rating,
+            r.name AS r_name, r.lat AS r_lat, r.lng AS r_lng, r.is_open AS r_is_open
+       FROM cart_items c
+       JOIN dishes d ON d.id = c.dish_id
+       JOIN restaurants r ON r.id = d.restaurant_id
+      WHERE c.user_id = ?
+      ORDER BY c.dish_id`, user.id);
+  const items: CartItem[] = raw.map((r) => {
+    const dish = toDish(r);
+    const quantity = Number(r.quantity);
+    return {
       dish_id: dish.id,
       name: dish.name,
-      restaurant_id: restaurant.id,
-      restaurant_name: restaurant.name,
+      restaurant_id: dish.restaurant_id,
+      restaurant_name: r.r_name,
       veg_type: dish.veg_type,
       jain_friendly: dish.jain_friendly,
       spice_level: dish.spice_level,
       allergens: dish.allergens,
       price: dish.price,
-      quantity: r.quantity,
-      line_total: dish.price * r.quantity,
+      quantity,
+      line_total: dish.price * quantity,
       prep_minutes: dish.prep_minutes,
-      eta_minutes: dishEtaMinutes(dish, restaurant, user),
-      is_open: Boolean(restaurant.is_open),
-    });
-  }
+      eta_minutes: dishEtaMinutes(dish, { lat: r.r_lat, lng: r.r_lng }, user),
+      is_open: Boolean(r.r_is_open),
+    };
+  });
   const subtotal = items.reduce((s, i) => s + i.line_total, 0);
   const warnings: string[] = [];
   const eta = orderEtaMinutes(items.map((i) => i.eta_minutes));
@@ -345,10 +399,11 @@ export function getCart(user: User): Cart {
   };
 }
 
-function alternativesFor(user: User, restaurantId: string, excludeDishId?: string) {
+async function alternativesFor(user: User, restaurantId: string, excludeDishId?: string) {
   try {
-    return getMenu(user, restaurantId, { only_allowed: true, sort: 'rating_desc', limit: 20 })
-      .dishes.filter((d) => d.id !== excludeDishId)
+    const menu = await getMenu(user, restaurantId, { only_allowed: true, sort: 'rating_desc', limit: 20 });
+    return menu.dishes
+      .filter((d) => d.id !== excludeDishId)
       .slice(0, 3)
       .map((d) => ({ id: d.id, name: d.name, price: d.price, veg_type: d.veg_type, eta_minutes: d.eta_minutes }));
   } catch { return []; }
@@ -363,23 +418,30 @@ export interface CartEdit {
   clear_cart?: boolean;
 }
 
-export function addToCart(user: User, edit: CartEdit): Cart {
+export async function addToCart(user: User, edit: CartEdit): Promise<Cart> {
   if (edit.clear_cart) {
-    run('DELETE FROM cart_items WHERE user_id = ?', user.id);
+    await run('DELETE FROM cart_items WHERE user_id = ?', user.id);
+    await run('DELETE FROM confirmations WHERE user_id = ? AND used_at IS NULL', user.id);
     return getCart(user);
   }
   if (edit.remove_dish_id) {
-    const check = row<{ quantity: number }>(
+    const check = await row<{ quantity: number }>(
       'SELECT quantity FROM cart_items WHERE user_id = ? AND dish_id = ?', user.id, edit.remove_dish_id);
     if (!check) throw new CommerceError('ITEM_NOT_IN_CART', `Dish ${edit.remove_dish_id} is not in your cart.`);
-    run('DELETE FROM cart_items WHERE user_id = ? AND dish_id = ?', user.id, edit.remove_dish_id);
-    if (!edit.dish_id) return getCart(user);
+    await run('DELETE FROM cart_items WHERE user_id = ? AND dish_id = ?', user.id, edit.remove_dish_id);
+    if (!edit.dish_id) {
+      await run('DELETE FROM confirmations WHERE user_id = ? AND used_at IS NULL', user.id);
+      return getCart(user);
+    }
   }
   if (edit.replace_dish_id) {
-    run('DELETE FROM cart_items WHERE user_id = ? AND dish_id = ?', user.id, edit.replace_dish_id);
+    await run('DELETE FROM cart_items WHERE user_id = ? AND dish_id = ?', user.id, edit.replace_dish_id);
   }
   if (!edit.dish_id) {
-    if (edit.remove_dish_id || edit.replace_dish_id) return getCart(user);
+    if (edit.remove_dish_id || edit.replace_dish_id) {
+      await run('DELETE FROM confirmations WHERE user_id = ? AND used_at IS NULL', user.id);
+      return getCart(user);
+    }
     throw new CommerceError('MISSING_DISH_ID', 'Provide dish_id, remove_dish_id, or clear_cart.');
   }
 
@@ -388,10 +450,10 @@ export function addToCart(user: User, edit: CartEdit): Cart {
       (edit.set_quantity != null && (!Number.isInteger(edit.set_quantity) || edit.set_quantity < 1 || edit.set_quantity > 50))) {
     throw new CommerceError('INVALID_QUANTITY', 'Quantity must be an integer between 1 and 50.');
   }
-  const { dish, restaurant } = getDishById(edit.dish_id);
+  const { dish, restaurant } = await getDishById(edit.dish_id);
   if (!restaurant.is_open) {
     throw new CommerceError('RESTAURANT_CLOSED', `${restaurant.name} is currently closed and cannot take orders.`,
-      { alternatives: alternativesFor(user, restaurant.id, dish.id) });
+      { alternatives: await alternativesFor(user, restaurant.id, dish.id) });
   }
   const check = checkDishAllowed(dish, user);
   if (!check.allowed) {
@@ -401,27 +463,27 @@ export function addToCart(user: User, edit: CartEdit): Cart {
       {
         dish_id: dish.id,
         reasons: check.reasons,
-        alternatives: alternativesFor(user, restaurant.id, dish.id),
+        alternatives: await alternativesFor(user, restaurant.id, dish.id),
       },
     );
   }
   if (edit.set_quantity != null) {
-    run(`INSERT INTO cart_items (user_id, dish_id, quantity) VALUES (?, ?, ?)
+    await run(`INSERT INTO cart_items (user_id, dish_id, quantity) VALUES (?, ?, ?)
          ON CONFLICT(user_id, dish_id) DO UPDATE SET quantity = excluded.quantity`,
       user.id, dish.id, edit.set_quantity);
   } else {
-    run(`INSERT INTO cart_items (user_id, dish_id, quantity) VALUES (?, ?, ?)
+    await run(`INSERT INTO cart_items (user_id, dish_id, quantity) VALUES (?, ?, ?)
          ON CONFLICT(user_id, dish_id) DO UPDATE SET quantity = quantity + excluded.quantity`,
       user.id, dish.id, quantity);
   }
   // Invalidate any outstanding confirmations because the cart changed.
-  run('DELETE FROM confirmations WHERE user_id = ? AND used_at IS NULL', user.id);
+  await run('DELETE FROM confirmations WHERE user_id = ? AND used_at IS NULL', user.id);
   return getCart(user);
 }
 
-export function clearCart(user: User): Cart {
-  run('DELETE FROM cart_items WHERE user_id = ?', user.id);
-  run('DELETE FROM confirmations WHERE user_id = ? AND used_at IS NULL', user.id);
+export async function clearCart(user: User): Promise<Cart> {
+  await run('DELETE FROM cart_items WHERE user_id = ?', user.id);
+  await run('DELETE FROM confirmations WHERE user_id = ? AND used_at IS NULL', user.id);
   return getCart(user);
 }
 
@@ -438,20 +500,19 @@ export interface Preview {
   message: string;
 }
 
-export function previewOrder(user: User, opts: { acknowledge_high_value?: boolean } = {}): Preview {
-  const cart = getCart(user);
+export async function previewOrder(user: User, opts: { acknowledge_high_value?: boolean } = {}): Promise<Preview> {
+  const cart = await getCart(user);
   if (cart.items.length === 0) {
     throw new CommerceError('EMPTY_CART', 'Your cart is empty. Add dishes before previewing an order.');
   }
   for (const item of cart.items) {
-    const { dish, restaurant } = getDishById(item.dish_id);
-    if (!restaurant.is_open) {
-      throw new CommerceError('RESTAURANT_CLOSED', `${restaurant.name} is closed; remove its items before checkout.`);
+    if (!item.is_open) {
+      throw new CommerceError('RESTAURANT_CLOSED', `${item.restaurant_name} is closed; remove its items before checkout.`);
     }
-    const check = checkDishAllowed(dish, user);
+    const check = checkDishAllowed(cartItemToDish(item), user);
     if (!check.allowed) {
       throw new CommerceError(check.code ?? 'DISALLOWED_DISH',
-        `Item "${dish.name}" violates your profile: ${check.reasons.join('; ')}`, { reasons: check.reasons });
+        `Item "${item.name}" violates your profile: ${check.reasons.join('; ')}`, { reasons: check.reasons });
     }
   }
   if (cart.total > HARD_ORDER_LIMIT && !opts.acknowledge_high_value) {
@@ -466,7 +527,7 @@ export function previewOrder(user: User, opts: { acknowledge_high_value?: boolea
   const now = Date.now();
   const expiresAt = now + CONFIRMATION_TTL_MS;
   const hash = cartHash(user.id, cart.items, cart.total, user.address);
-  run(`INSERT INTO confirmations (id, user_id, cart_hash, total, expires_at, used_at, created_at)
+  await run(`INSERT INTO confirmations (id, user_id, cart_hash, total, expires_at, used_at, created_at)
        VALUES (?, ?, ?, ?, ?, NULL, ?)`, confirmationId, user.id, hash, cart.total, expiresAt, now);
   return {
     confirmation_id: confirmationId,
@@ -500,8 +561,8 @@ interface OrderRow {
   cancel_reason: string | null;
 }
 
-export function hydrateOrder(o: OrderRow): OrderRecord {
-  const timeline = rows<{ status: string; at: number }>(
+export async function hydrateOrder(o: OrderRow): Promise<OrderRecord> {
+  const timeline = await rows<{ status: string; at: number }>(
     'SELECT status, at FROM order_events WHERE order_id = ? ORDER BY at ASC, id ASC', o.id);
   const elapsedMin = Math.floor(Math.max(0, Date.now() - o.placed_at) / 60000);
   return {
@@ -518,39 +579,45 @@ export function hydrateOrder(o: OrderRow): OrderRecord {
     placed_at: o.placed_at,
     cancelled_at: o.cancelled_at,
     cancel_reason: o.cancel_reason,
-    timeline,
+    timeline: timeline.map((t) => ({ status: t.status, at: Number(t.at) })),
     eta_remaining_minutes: o.status === 'DELIVERED' || o.status === 'CANCELLED'
       ? 0 : Math.max(0, o.eta_minutes - elapsedMin),
   };
 }
 
 /** Time-based order-status simulator: status is derived from elapsed time and persisted. */
-export function advanceOrderStatus(orderId: string): OrderRecord | null {
-  const o = row<OrderRow>('SELECT * FROM orders WHERE id = ?', orderId);
+export async function advanceOrderStatus(orderId: string): Promise<OrderRecord | null> {
+  const o = await row<OrderRow>('SELECT * FROM orders WHERE id = ?', orderId);
   if (!o || o.status === 'CANCELLED') return o ? hydrateOrder(o) : null;
-  const expected = statusFromElapsed(Date.now() - o.placed_at);
+  const expected = statusFromElapsed(Date.now() - Number(o.placed_at));
   const currentIdx = ORDER_STATUSES.indexOf(o.status as (typeof ORDER_STATUSES)[number]);
   const expectedIdx = ORDER_STATUSES.indexOf(expected as (typeof ORDER_STATUSES)[number]);
   if (expectedIdx > currentIdx) {
-    const at = o.placed_at + expectedIdx * ORDER_STEP_MS;
-    run('UPDATE orders SET status = ? WHERE id = ?', expected, orderId);
-    run('INSERT INTO order_events (order_id, status, at) VALUES (?, ?, ?)', orderId, expected, at);
-    const updated = hydrateOrder(row<OrderRow>('SELECT * FROM orders WHERE id = ?', orderId)!);
-    statusChangeListener?.(updated);
-    return updated;
+    const at = Number(o.placed_at) + expectedIdx * ORDER_STEP_MS;
+    // Conditional update prevents duplicate timeline rows if two instances tick at once.
+    const upd = await run('UPDATE orders SET status = ? WHERE id = ? AND status = ?', expected, orderId, o.status);
+    if (upd.rowsAffected === 1) {
+      await run('INSERT INTO order_events (order_id, status, at) VALUES (?, ?, ?)', orderId, expected, at);
+      const updated = await hydrateOrder((await row<OrderRow>('SELECT * FROM orders WHERE id = ?', orderId))!);
+      statusChangeListener?.(updated);
+      return updated;
+    }
+    const latest = await row<OrderRow>('SELECT * FROM orders WHERE id = ?', orderId);
+    return latest ? hydrateOrder(latest) : null;
   }
   return hydrateOrder(o);
 }
 
-export function placeOrder(user: User, confirmationId: string | undefined): OrderRecord {
+export async function placeOrder(user: User, confirmationId: string | undefined): Promise<OrderRecord> {
   if (!confirmationId) {
     throw new CommerceError('MISSING_CONFIRMATION_ID',
       'place_order requires a valid confirmation_id from preview_order.', {}, 400);
   }
-  const conf = row<{
+  interface ConfRow {
     id: string; user_id: string; cart_hash: string; total: number;
     expires_at: number; used_at: number | null;
-  }>('SELECT * FROM confirmations WHERE id = ?', confirmationId);
+  }
+  const conf = await row<ConfRow>('SELECT * FROM confirmations WHERE id = ?', confirmationId);
   if (!conf || conf.user_id !== user.id) {
     throw new CommerceError('INVALID_CONFIRMATION',
       'Confirmation id is invalid or does not belong to you. Call preview_order first.', {}, 403);
@@ -559,94 +626,123 @@ export function placeOrder(user: User, confirmationId: string | undefined): Orde
     throw new CommerceError('CONFIRMATION_USED',
       'This confirmation id has already been used. Preview the order again to place a new one.', {}, 409);
   }
-  if (conf.expires_at < Date.now()) {
+  if (Number(conf.expires_at) < Date.now()) {
     throw new CommerceError('CONFIRMATION_EXPIRED',
       'This confirmation id has expired. Call preview_order again.', {}, 410);
   }
 
-  const cart = getCart(user);
+  const cart = await getCart(user);
   if (cart.items.length === 0) {
     throw new CommerceError('EMPTY_CART', 'Your cart is empty.');
   }
   const currentHash = cartHash(user.id, cart.items, cart.total, user.address);
-  if (currentHash !== conf.cart_hash || cart.total !== conf.total) {
+  if (currentHash !== conf.cart_hash || cart.total !== Number(conf.total)) {
     throw new CommerceError('CART_CHANGED',
       'Your cart or address changed after preview_order. Call preview_order again.', {}, 409);
   }
   for (const item of cart.items) {
-    const { dish, restaurant } = getDishById(item.dish_id);
-    if (!restaurant.is_open) {
-      throw new CommerceError('RESTAURANT_CLOSED', `${restaurant.name} is closed.`);
+    if (!item.is_open) {
+      throw new CommerceError('RESTAURANT_CLOSED', `${item.restaurant_name} is closed.`);
     }
-    const check = checkDishAllowed(dish, user);
+    const check = checkDishAllowed(cartItemToDish(item), user);
     if (!check.allowed) {
       throw new CommerceError(check.code ?? 'DISALLOWED_DISH',
-        `"${dish.name}" violates your profile: ${check.reasons.join('; ')}`);
+        `"${item.name}" violates your profile: ${check.reasons.join('; ')}`);
     }
   }
 
   const orderId = `TWG-${crypto.randomBytes(6).toString('hex').toUpperCase()}`;
   const now = Date.now();
-  db.exec('BEGIN IMMEDIATE');
+
+  // Atomically claim the confirmation. This single conditional UPDATE guarantees a
+  // confirmation can only be consumed once, even with concurrent instances.
+  const claim = await run(
+    `UPDATE confirmations SET used_at = ?
+      WHERE id = ? AND user_id = ? AND used_at IS NULL AND expires_at >= ? AND cart_hash = ? AND total = ?`,
+    now, confirmationId, user.id, now, currentHash, cart.total);
+  if (claim.rowsAffected !== 1) {
+    const fresh = await row<ConfRow>('SELECT * FROM confirmations WHERE id = ?', confirmationId);
+    if (fresh?.used_at) {
+      throw new CommerceError('CONFIRMATION_USED',
+        'This confirmation id has already been used. Preview the order again to place a new one.', {}, 409);
+    }
+    if (fresh && Number(fresh.expires_at) < Date.now()) {
+      throw new CommerceError('CONFIRMATION_EXPIRED', 'This confirmation id has expired. Call preview_order again.', {}, 410);
+    }
+    throw new CommerceError('CART_CHANGED',
+      'Your cart or address changed after preview_order. Call preview_order again.', {}, 409);
+  }
+
   try {
-    run(`INSERT INTO orders
-        (id, user_id, status, items, subtotal, total, address, city, lat, lng, eta_minutes, confirmation_id, placed_at)
-        VALUES (?, ?, 'PLACED', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      orderId, user.id, JSON.stringify(cart.items), cart.subtotal, cart.total,
-      user.address, user.city, user.lat, user.lng, cart.eta_minutes, confirmationId, now);
-    run('INSERT INTO order_events (order_id, status, at) VALUES (?, ?, ?)', orderId, 'PLACED', now);
-    run('UPDATE confirmations SET used_at = ? WHERE id = ?', now, confirmationId);
-    run('DELETE FROM cart_items WHERE user_id = ?', user.id);
-    db.exec('COMMIT');
+    await batch([
+      {
+        sql: `INSERT INTO orders
+              (id, user_id, status, items, subtotal, total, address, city, lat, lng, eta_minutes, confirmation_id, placed_at)
+              VALUES (?, ?, 'PLACED', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        args: [orderId, user.id, JSON.stringify(cart.items), cart.subtotal, cart.total,
+          user.address, user.city, user.lat, user.lng, cart.eta_minutes, confirmationId, now],
+      },
+      { sql: 'INSERT INTO order_events (order_id, status, at) VALUES (?, ?, ?)', args: [orderId, 'PLACED', now] },
+      { sql: 'DELETE FROM cart_items WHERE user_id = ?', args: [user.id] },
+    ], 'write');
   } catch (err) {
-    db.exec('ROLLBACK');
+    // Release the claim so the user can retry with the same confirmation.
+    try { await run('UPDATE confirmations SET used_at = NULL WHERE id = ?', confirmationId); } catch { /* ignore */ }
     throw err;
   }
-  const created = hydrateOrder(row<OrderRow>('SELECT * FROM orders WHERE id = ?', orderId)!);
+
+  const created = await hydrateOrder((await row<OrderRow>('SELECT * FROM orders WHERE id = ?', orderId))!);
   statusChangeListener?.(created);
   return created;
 }
 
-export function listOrders(user: User, limit = 20): OrderRecord[] {
-  const orders = rows<OrderRow>(
+export async function listOrders(user: User, limit = 20): Promise<OrderRecord[]> {
+  const orders = await rows<OrderRow>(
     'SELECT * FROM orders WHERE user_id = ? ORDER BY placed_at DESC LIMIT ?', user.id, limit);
   // Advance all active orders so the simulator keeps ticking even on listing.
-  return orders.map((o) => advanceOrderStatus(o.id)!);
+  const out: OrderRecord[] = [];
+  for (const o of orders) out.push((await advanceOrderStatus(o.id))!);
+  return out;
 }
 
-export function getOrder(user: User, orderId: string): OrderRecord {
-  const o = row<OrderRow>('SELECT * FROM orders WHERE id = ? AND user_id = ?', orderId, user.id);
+export async function getOrder(user: User, orderId: string): Promise<OrderRecord> {
+  const o = await row<OrderRow>('SELECT * FROM orders WHERE id = ? AND user_id = ?', orderId, user.id);
   if (!o) throw new CommerceError('ORDER_NOT_FOUND', `Order ${orderId} not found.`, {}, 404);
-  return advanceOrderStatus(o.id)!;
+  return (await advanceOrderStatus(o.id))!;
 }
 
-export function trackOrder(user: User, orderId?: string): OrderRecord {
+export async function trackOrder(user: User, orderId?: string): Promise<OrderRecord> {
   if (orderId) return getOrder(user, orderId);
-  const latest = row<{ id: string }>('SELECT id FROM orders WHERE user_id = ? ORDER BY placed_at DESC LIMIT 1', user.id);
+  const latest = await row<{ id: string }>(
+    'SELECT id FROM orders WHERE user_id = ? ORDER BY placed_at DESC LIMIT 1', user.id);
   if (!latest) throw new CommerceError('NO_ORDERS', 'You have no orders yet.', {}, 404);
   return getOrder(user, latest.id);
 }
 
-export function cancelOrder(user: User, orderId: string, reason?: string): OrderRecord {
-  const o = getOrder(user, orderId);
+export async function cancelOrder(user: User, orderId: string, reason?: string): Promise<OrderRecord> {
+  const o = await getOrder(user, orderId);
   if (o.status === 'CANCELLED') return o;
   if (!CANCELLABLE_STATUSES.has(o.status)) {
     throw new CommerceError('CANNOT_CANCEL',
       `Order is ${o.status} and can no longer be cancelled.`, { status: o.status }, 409);
   }
   const now = Date.now();
-  run('UPDATE orders SET status = ?, cancelled_at = ?, cancel_reason = ? WHERE id = ?',
-    'CANCELLED', now, reason || 'Cancelled by user', orderId);
-  run('INSERT INTO order_events (order_id, status, at) VALUES (?, ?, ?)', orderId, 'CANCELLED', now);
-  const cancelled = hydrateOrder(row<OrderRow>('SELECT * FROM orders WHERE id = ?', orderId)!);
-  statusChangeListener?.(cancelled);
+  const upd = await run(
+    `UPDATE orders SET status = 'CANCELLED', cancelled_at = ?, cancel_reason = ?
+      WHERE id = ? AND status IN ('PLACED','ACCEPTED','PREPARING')`,
+    now, reason || 'Cancelled by user', orderId);
+  if (upd.rowsAffected === 1) {
+    await run('INSERT INTO order_events (order_id, status, at) VALUES (?, ?, ?)', orderId, 'CANCELLED', now);
+  }
+  const cancelled = await hydrateOrder((await row<OrderRow>('SELECT * FROM orders WHERE id = ?', orderId))!);
+  if (upd.rowsAffected === 1) statusChangeListener?.(cancelled);
   return cancelled;
 }
 
-export function advanceOrderOneStep(user: User, orderId: string): OrderRecord {
-  const o = getOrder(user, orderId);
+export async function advanceOrderOneStep(user: User, orderId: string): Promise<OrderRecord> {
+  const o = await getOrder(user, orderId);
   if (o.status === 'CANCELLED' || o.status === 'DELIVERED') return o;
   const offsetMs = (ORDER_STATUSES.indexOf(o.status as (typeof ORDER_STATUSES)[number]) + 1) * ORDER_STEP_MS + 100;
-  run('UPDATE orders SET placed_at = ? WHERE id = ?', Date.now() - offsetMs, orderId);
-  return advanceOrderStatus(orderId)!;
+  await run('UPDATE orders SET placed_at = ? WHERE id = ?', Date.now() - offsetMs, orderId);
+  return (await advanceOrderStatus(orderId))!;
 }

@@ -71,20 +71,20 @@ export function toUser(u: UserRow): User {
   };
 }
 
-export function createSession(userId: string): string {
+export async function createSession(userId: string): Promise<string> {
   const token = crypto.randomBytes(32).toString('hex');
   const now = Date.now();
-  run('INSERT INTO sessions (token_hash, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)',
+  await run('INSERT INTO sessions (token_hash, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)',
     hashToken(token), userId, now, now + SESSION_TTL_MS);
   return token;
 }
 
-export function userFromToken(token: string | undefined | null): User | null {
+export async function userFromToken(token: string | undefined | null): Promise<User | null> {
   if (!token) return null;
-  const session = row<{ user_id: string; expires_at: number }>(
+  const session = await row<{ user_id: string; expires_at: number }>(
     'SELECT user_id, expires_at FROM sessions WHERE token_hash = ?', hashToken(token));
   if (!session || session.expires_at < Date.now()) return null;
-  const u = row<UserRow>('SELECT * FROM users WHERE id = ?', session.user_id);
+  const u = await row<UserRow>('SELECT * FROM users WHERE id = ?', session.user_id);
   return u ? toUser(u) : null;
 }
 
@@ -98,15 +98,19 @@ export interface AuthedRequest extends Request {
   user?: User;
 }
 
-export function requireAuth(req: AuthedRequest, res: Response, next: NextFunction): void {
-  const token = bearerToken(req);
-  const user = userFromToken(token);
-  if (!user) {
-    res.status(401).json({ error: 'UNAUTHORIZED', message: 'Valid bearer token required.' });
-    return;
+export async function requireAuth(req: AuthedRequest, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const token = bearerToken(req);
+    const user = await userFromToken(token);
+    if (!user) {
+      res.status(401).json({ error: 'UNAUTHORIZED', message: 'Valid bearer token required.' });
+      return;
+    }
+    req.user = user;
+    next();
+  } catch (err) {
+    next(err);
   }
-  req.user = user;
-  next();
 }
 
 const DEFAULT_ADDRESS_BY_CITY: Record<string, { address: string; lat: number; lng: number }> = {
@@ -118,14 +122,14 @@ const DEFAULT_ADDRESS_BY_CITY: Record<string, { address: string; lat: number; ln
   Pune: { address: 'Koregaon Park, Pune', lat: 18.536, lng: 73.895 },
 };
 
-export function locationForCity(city: string): { address: string; lat: number; lng: number } {
-  const center = row<{ city: string; lat: number; lng: number; address: string }>(
+export async function locationForCity(city: string): Promise<{ address: string; lat: number; lng: number }> {
+  const center = await row<{ city: string; lat: number; lng: number; address: string }>(
     'SELECT * FROM city_centers WHERE city = ?', city);
   if (center) return { address: center.address, lat: center.lat, lng: center.lng };
   return DEFAULT_ADDRESS_BY_CITY[city] || DEFAULT_ADDRESS_BY_CITY.Bengaluru;
 }
 
-export function createUser(input: {
+export async function createUser(input: {
   name?: string;
   email?: string | null;
   password?: string | null;
@@ -137,10 +141,10 @@ export function createUser(input: {
   diet?: string;
   allergens?: string[];
   budget?: number;
-}): { user: User; token: string } {
+}): Promise<{ user: User; token: string }> {
   const id = `U-${crypto.randomUUID().slice(0, 12)}`;
   const city = input.city || 'Bengaluru';
-  const loc = locationForCity(city);
+  const loc = await locationForCity(city);
   const diet = normalizeDiet(input.diet);
   const allergens = normalizeAllergens(input.allergens ?? []);
   const budget = Number.isFinite(Number(input.budget)) ? Number(input.budget) : 500;
@@ -148,7 +152,7 @@ export function createUser(input: {
   const lat = Number.isFinite(Number(input.lat)) ? Number(input.lat) : loc.lat;
   const lng = Number.isFinite(Number(input.lng)) ? Number(input.lng) : loc.lng;
 
-  run(`INSERT INTO users
+  await run(`INSERT INTO users
        (id, name, email, password_hash, phone, address, city, lat, lng, diet, allergens, default_budget)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     id,
@@ -158,11 +162,13 @@ export function createUser(input: {
     input.phone ?? null,
     address, city, lat, lng, diet, JSON.stringify(allergens), budget,
   );
-  const u = row<UserRow>('SELECT * FROM users WHERE id = ?', id)!;
-  return { user: toUser(u), token: createSession(id) };
+  const u = await row<UserRow>('SELECT * FROM users WHERE id = ?', id);
+  if (!u) throw new Error('USER_CREATE_FAILED');
+  const token = await createSession(id);
+  return { user: toUser(u), token };
 }
 
-export function updateProfile(userId: string, patch: {
+export async function updateProfile(userId: string, patch: {
   name?: string;
   address?: string;
   city?: string;
@@ -173,12 +179,12 @@ export function updateProfile(userId: string, patch: {
   default_budget?: number;
   budget?: number;
   phone?: string;
-}): User {
-  const existing = row<UserRow>('SELECT * FROM users WHERE id = ?', userId);
+}): Promise<User> {
+  const existing = await row<UserRow>('SELECT * FROM users WHERE id = ?', userId);
   if (!existing) throw new Error('USER_NOT_FOUND');
   const city = patch.city ?? existing.city;
-  const loc = patch.city && !patch.lat ? locationForCity(city) : null;
-  run(`UPDATE users SET
+  const loc = patch.city && !patch.lat ? await locationForCity(city) : null;
+  await run(`UPDATE users SET
        name = ?, address = ?, city = ?, lat = ?, lng = ?, diet = ?, allergens = ?,
        default_budget = ?, phone = ? WHERE id = ?`,
     patch.name ?? existing.name,
@@ -192,5 +198,7 @@ export function updateProfile(userId: string, patch: {
     patch.phone ?? existing.phone,
     userId,
   );
-  return toUser(row<UserRow>('SELECT * FROM users WHERE id = ?', userId)!);
+  const updated = await row<UserRow>('SELECT * FROM users WHERE id = ?', userId);
+  if (!updated) throw new Error('USER_NOT_FOUND');
+  return toUser(updated);
 }

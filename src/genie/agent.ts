@@ -434,7 +434,7 @@ export async function getSuggestions(user: User): Promise<{ label: string; text:
   else meal = 'late-night bite';
   let weather: string | undefined;
   try {
-    const center = rows<{ lat: number; lng: number }>('SELECT lat, lng FROM city_centers WHERE city = ?', user.city)[0];
+    const center = (await rows<{ lat: number; lng: number }>('SELECT lat, lng FROM city_centers WHERE city = ?', user.city))[0];
     if (center) {
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), 1200);
@@ -456,8 +456,8 @@ export async function getSuggestions(user: User): Promise<{ label: string; text:
 }
 
 /** Past-order preference memory (G2). */
-export function getUsualOrder(userId: string): { dish_name: string; restaurant_name: string; price: number; count: number } | null {
-  const orders = rows<{ items: string }>('SELECT items FROM orders WHERE user_id = ? ORDER BY placed_at DESC LIMIT 20', userId);
+export async function getUsualOrder(userId: string): Promise<{ dish_name: string; restaurant_name: string; price: number; count: number } | null> {
+  const orders = await rows<{ items: string }>('SELECT items FROM orders WHERE user_id = ? ORDER BY placed_at DESC LIMIT 20', userId);
   const counts = new Map<string, { dish_name: string; restaurant_name: string; price: number; count: number }>();
   for (const o of orders) {
     for (const item of JSON.parse(o.items) as Array<Record<string, any>>) {
@@ -589,7 +589,7 @@ export async function runGenieTurn(
 
     // ── 3. Preference memory ("your usual") ──
     if (intent.usual && !intent.confirm) {
-      const usual = getUsualOrder(user.id);
+      const usual = await getUsualOrder(user.id);
       if (usual) {
         reply = `Your usual from ${usual.restaurant_name} is **${usual.dish_name}** (₹${usual.price})${usual.count > 1 ? ` — you've ordered it ${usual.count} times` : ''}. Want me to add it to your cart?`;
       } else {
