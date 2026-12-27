@@ -1,7 +1,9 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "express",
-  "rewrites": [
-    { "source": "/join/:code", "destination": "/index.html" }
-  ]
+  "functions": {
+    "src/server.ts": {
+      "includeFiles": "public/**"
+    }
+  }
 }

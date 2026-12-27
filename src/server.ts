@@ -50,6 +50,7 @@ app.get('/api/health', async (_req, res, next) => {
       ok: true,
       service: 'twiggy-genie',
       db: IS_REMOTE_DB ? 'remote-libsql' : 'local-sqlite',
+      ui: Boolean(staticDir),
       stats: { restaurants: stats.r, dishes: stats.d, users: stats.u, orders: stats.o },
     });
   } catch (err) { next(err); }
@@ -62,19 +63,23 @@ app.use('/api/genie', genieRouter);
 app.use('/api/groups', groupsRouter);
 app.use('/api', commerceRouter);
 
-// Serve the built Genie web app. Locally this is public/ (built by Vite); on Vercel the
-// CDN serves public/ directly and only API/MCP/unknown routes reach this Function.
-const publicDir = path.join(ROOT_DIR, 'public');
-const legacyWebDist = path.join(ROOT_DIR, 'web', 'dist');
-const staticDir = fs.existsSync(path.join(publicDir, 'index.html'))
-  ? publicDir
-  : (fs.existsSync(path.join(legacyWebDist, 'index.html')) ? legacyWebDist : null);
+// Serve the built Genie web app (Vite output public/). Locally it lives on disk; on Vercel
+// the build output is bundled into the Function (vercel.json functions["src/server.ts"].includeFiles)
+// so the same code serves the UI from the Function when the CDN has no static file for the path.
+const staticCandidates = [
+  path.join(ROOT_DIR, 'public'),
+  path.join(process.cwd(), 'public'),
+  path.join(ROOT_DIR, 'web', 'dist'),
+];
+const staticDir = staticCandidates.find((dir) => fs.existsSync(path.join(dir, 'index.html'))) ?? null;
 if (staticDir) {
   app.use(express.static(staticDir));
   app.get('*', (req, res, next) => {
     if (req.path.startsWith('/api/') || req.path.startsWith('/mcp')) { next(); return; }
     res.sendFile(path.join(staticDir, 'index.html'));
   });
+} else {
+  console.warn('[server] No built web UI (public/index.html) found; serving API + MCP only.');
 }
 
 app.use((err: Error, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
