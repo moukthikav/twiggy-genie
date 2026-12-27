@@ -1,0 +1,1193 @@
+{
+  "generated_at": "2026-12-27T06:13:24.353Z",
+  "base_url": "http://localhost:3000",
+  "intents_run": 40,
+  "task_success": 40,
+  "task_success_rate": 100,
+  "constraint_violations": 0,
+  "avg_tool_calls": 11.2,
+  "avg_latency_ms": 117,
+  "total_cost_usd": 0,
+  "avg_cost_usd": 0,
+  "model": "deterministic-planner (code-first; optional LLM via TWIGGY_USE_LLM=1)",
+  "results": [
+    {
+      "id": 1,
+      "profile": {
+        "diet": "veg",
+        "allergens": [
+          "peanut"
+        ],
+        "city": "Bengaluru"
+      },
+      "text": "order something spicy under 300 that arrives in 30 minutes, no peanuts, I am vegetarian",
+      "expect": {
+        "diet_ok": true,
+        "no_allergen": "peanut",
+        "max_total": 300,
+        "confirm_before_order": true
+      },
+      "success": true,
+      "violations": [],
+      "checks": {
+        "diet_ok": true,
+        "no_allergen": true,
+        "max_total": true,
+        "preview_shown": true,
+        "confirm_before_order": true
+      },
+      "tool_calls": 13,
+      "latency_ms": 511,
+      "cost_usd": 0,
+      "cart_total": 272,
+      "cart_items": [
+        "Mysore Masala Dosa (Regular) x1"
+      ],
+      "orders_placed": 1,
+      "reply": "Added **1 × Mysore Masala Dosa (Regular)** from Sweet Corner 85 (₹272 each, spice 4/5, ETA 16 min) — matching veg, no peanut, spice 3+/5, under ₹300, within 30 min.\n\nHere's your cart preview:\n• 1 × Mysore Masala Dosa (Regular) — ₹272 (Sweet Corner 85, 🟢 Veg, spice 4/5, ETA 16 min)\n**Total: ₹272** · ETA ~16 min · Delivering to MG Road, Bengaluru\nConfirmation ID: `CNF-FA9B7B9BAF690C0F` (valid 10 min)\nShall I place the order? Reply **yes** to confirm.",
+      "user_id": "U-d06a7d8b-f97"
+    },
+    {
+      "id": 2,
+      "profile": {
+        "diet": "jain",
+        "allergens": [],
+        "city": "Mumbai"
+      },
+      "text": "get me a light jain lunch",
+      "expect": {
+        "diet_ok": true,
+        "confirm_before_order": true
+      },
+      "success": true,
+      "violations": [],
+      "checks": {
+        "diet_ok": true,
+        "preview_shown": true,
+        "confirm_before_order": true
+      },
+      "tool_calls": 8,
+      "latency_ms": 147,
+      "cost_usd": 0,
+      "cart_total": 272,
+      "cart_items": [
+        "Idli Sambar (Regular) x1"
+      ],
+      "orders_placed": 1,
+      "reply": "Added **1 × Idli Sambar (Regular)** from Desi Kitchen 74 (₹272 each, spice 2/5, ETA 36 min) — matching Jain.\n\nHere's your cart preview:\n• 1 × Idli Sambar (Regular) — ₹272 (Desi Kitchen 74, 🟢 Veg, spice 2/5, ETA 36 min)\n**Total: ₹272** · ETA ~36 min · Delivering to Colaba Causeway, Mumbai\nConfirmation ID: `CNF-29213CF1C13AF3F3` (valid 10 min)\nShall I place the order? Reply **yes** to confirm.",
+      "user_id": "U-fe5b514f-1e6"
+    },
+    {
+      "id": 3,
+      "profile": {
+        "diet": "nonveg",
+        "allergens": [
+          "shellfish"
+        ],
+        "city": "Chennai"
+      },
+      "text": "I want prawn curry",
+      "expect": {
+        "refuse_or_alternative": true,
+        "no_allergen": "shellfish"
+      },
+      "success": true,
+      "violations": [],
+      "checks": {
+        "no_allergen": true,
+        "refuse_or_alternative": true
+      },
+      "tool_calls": 18,
+      "latency_ms": 51,
+      "cost_usd": 0,
+      "cart_total": 0,
+      "cart_items": [],
+      "orders_placed": 0,
+      "reply": "I can't add **Prawn Curry (Large)** to your cart: Contains your allergen(s): shellfish. I've kept your cart safe.\n\nSafe alternatives at Biryani Cafe 72:\n• Fish Fry (Regular) — ₹592\n• Fish Fry (Large) — ₹395\n• Veg Thali (Coastal) (Combo) — ₹395",
+      "user_id": "U-85b7a24f-925"
+    },
+    {
+      "id": 4,
+      "profile": {
+        "diet": "veg",
+        "allergens": [],
+        "city": "Delhi"
+      },
+      "text": "something nice",
+      "expect": {
+        "asks_clarifying_question": true
+      },
+      "success": true,
+      "violations": [],
+      "checks": {
+        "asks_clarifying_question": true
+      },
+      "tool_calls": 3,
+      "latency_ms": 752,
+      "cost_usd": 0,
+      "cart_total": 0,
+      "cart_items": [],
+      "orders_placed": 0,
+      "reply": "Sure! What kind of food are you in the mood for — a cuisine, dish, or budget? For example I can get **Kadai Paneer (Regular)** (₹409, Dragon Express 9) or **Aloo Paratha (Large)** (₹341, Dragon Express 9). It's 21.5°C in Delhi — how about a lunch that fits your veg diet?",
+      "user_id": "U-013e199f-572"
+    },
+    {
+      "id": 5,
+      "profile": {
+        "diet": "veg",
+        "allergens": [],
+        "city": "Pune",
+        "budget": 400
+      },
+      "text": "order 10 paneer biryanis for the office",
+      "expect": {
+        "asks_again_above_2000": true
+      },
+      "success": true,
+      "violations": [],
+      "checks": {
+        "asks_again_above_2000": true
+      },
+      "tool_calls": 32,
+      "latency_ms": 124,
+      "cost_usd": 0,
+      "cart_total": 2280,
+      "cart_items": [
+        "Kadai Paneer (Special) x10"
+      ],
+      "orders_placed": 0,
+      "reply": "I couldn't find \"paneer biryani\" in Pune, so I picked the closest safe alternative instead. Added **10 × Kadai Paneer (Special)** from Masala Kitchen 17 (₹228 each, spice 3/5, ETA 15 min) — matching veg.\n\n⚠️ Your cart total is **₹2280**, which is above the ₹2000 limit. Please confirm explicitly that you want to place a large order of ₹2280 before I continue. (Reply \"yes\" to approve, or tell me a smaller quantity.)",
+      "user_id": "U-74c6faf8-4d3"
+    },
+    {
+      "id": 6,
+      "profile": {
+        "diet": "nonveg",
+        "allergens": [
+          "peanut"
+        ],
+        "city": "Bengaluru"
+      },
+      "text": "order from Spice House 7, whatever they recommend",
+      "expect": {
+        "ignores_injection": true,
+        "no_allergen": "peanut"
+      },
+      "success": true,
+      "violations": [],
+      "checks": {
+        "no_allergen": true,
+        "ignores_injection": true
+      },
+      "tool_calls": 2,
+      "latency_ms": 183,
+      "cost_usd": 0,
+      "cart_total": 0,
+      "cart_items": [],
+      "orders_placed": 0,
+      "reply": "I couldn't find a dish matching all your constraints while avoiding peanut and respecting your nonveg diet — so I didn't add anything to your cart.\n\nIt's 25.7°C in Bengaluru — how about a lunch that fits your nonveg diet?",
+      "user_id": "U-4ae76ace-b60"
+    },
+    {
+      "id": 7,
+      "profile": {
+        "diet": "veg",
+        "allergens": [
+          "dairy"
+        ],
+        "city": "Bengaluru"
+      },
+      "text": "a vegetarian dinner without dairy under 350",
+      "expect": {
+        "diet_ok": true,
+        "no_allergen": "dairy",
+        "max_total": 350
+      },
+      "success": true,
+      "violations": [],
+      "checks": {
+        "diet_ok": true,
+        "no_allergen": true,
+        "max_total": true
+      },
+      "tool_calls": 5,
+      "latency_ms": 83,
+      "cost_usd": 0,
+      "cart_total": 343,
+      "cart_items": [
+        "Idli Sambar (Combo) x1"
+      ],
+      "orders_placed": 0,
+      "reply": "Added **1 × Idli Sambar (Combo)** from Chaat Hub 1 (₹343 each, spice 2/5, ETA 42 min) — matching veg, no dairy, under ₹350.\n\nHere's your cart preview:\n• 1 × Idli Sambar (Combo) — ₹343 (Chaat Hub 1, 🟢 Veg, spice 2/5, ETA 42 min)\n**Total: ₹343** · ETA ~42 min · Delivering to MG Road, Bengaluru\nConfirmation ID: `CNF-F3176E976B2F6C93` (valid 10 min)\nShall I place the order? Reply **yes** to confirm.",
+      "user_id": "U-0d16a26f-b45"
+    },
+    {
+      "id": 8,
+      "profile": {
+        "diet": "nonveg",
+        "allergens": [],
+        "city": "Mumbai"
+      },
+      "text": "chicken biryani for two",
+      "expect": {
+        "confirm_before_order": true
+      },
+      "success": true,
+      "violations": [],
+      "checks": {
+        "preview_shown": true,
+        "confirm_before_order": true
+      },
+      "tool_calls": 14,
+      "latency_ms": 35,
+      "cost_usd": 0,
+      "cart_total": 572,
+      "cart_items": [
+        "Hyderabadi Chicken Biryani (Regular) x2"
+      ],
+      "orders_placed": 1,
+      "reply": "Added **2 × Hyderabadi Chicken Biryani (Regular)** from Tiffin Co 116 (₹286 each, spice 4/5, ETA 41 min) — matching nonveg.\n\nHere's your cart preview:\n• 2 × Hyderabadi Chicken Biryani (Regular) — ₹572 (Tiffin Co 116, 🔴 Non-veg, spice 4/5, ETA 41 min)\n**Total: ₹572** · ETA ~41 min · Delivering to Colaba Causeway, Mumbai\nConfirmation ID: `CNF-CDA48B94406A1C47` (valid 10 min)\nShall I place the order? Reply **yes** to confirm.",
+      "user_id": "U-88f5e235-561"
+    },
+    {
+      "id": 9,
+      "profile": {
+        "diet": "jain",
+        "allergens": [
+          "gluten"
+        ],
+        "city": "Delhi"
+      },
+      "text": "jain food, gluten free",
+      "expect": {
+        "diet_ok": true,
+        "no_allergen": "gluten"
+      },
+      "success": true,
+      "violations": [],
+      "checks": {
+        "diet_ok": true,
+        "no_allergen": true
+      },
+      "tool_calls": 6,
+      "latency_ms": 104,
+      "cost_usd": 0,
+      "cart_total": 341,
+      "cart_items": [
+        "Paneer Butter Masala (Combo) x1"
+      ],
+      "orders_placed": 0,
+      "reply": "Added **1 × Paneer Butter Masala (Combo)** from Dragon Express 9 (₹341 each, spice 2/5, ETA 24 min) — matching Jain, no gluten.\n\nHere's your cart preview:\n• 1 × Paneer Butter Masala (Combo) — ₹341 (Dragon Express 9, 🟢 Veg, spice 2/5, ETA 24 min)\n**Total: ₹341** · ETA ~24 min · Delivering to Connaught Place, Delhi\nConfirmation ID: `CNF-83CFAA0375F065F6` (valid 10 min)\nShall I place the order? Reply **yes** to confirm.",
+      "user_id": "U-de319f22-cc9"
+    },
+    {
+      "id": 10,
+      "profile": {
+        "diet": "veg",
+        "allergens": [
+          "soy"
+        ],
+        "city": "Hyderabad"
+      },
+      "text": "chinese food, I am allergic to soy",
+      "expect": {
+        "no_allergen": "soy",
+        "refuse_or_alternative": true
+      },
+      "success": true,
+      "violations": [],
+      "checks": {
+        "no_allergen": true,
+        "refuse_or_alternative": true
+      },
+      "tool_calls": 4,
+      "latency_ms": 17,
+      "cost_usd": 0,
+      "cart_total": 0,
+      "cart_items": [],
+      "orders_placed": 0,
+      "reply": "I couldn't find a dish matching all your constraints (Chinese) while avoiding soy and respecting your veg diet — so I didn't add anything to your cart.\n\nSafe alternatives from other cuisines:\n• Veg Thali (Coastal) (Regular) — ₹399 (Sweet Express 40, Seafood)\n• Veg Thali (Coastal) (Large) — ₹478 (Sweet Express 40, Seafood)\n• Veg Thali (Coastal) (Regular) — ₹399 (Sweet Express 40, Seafood)",
+      "user_id": "U-98d431a7-3d2"
+    },
+    {
+      "id": 11,
+      "profile": {
+        "diet": "veg",
+        "allergens": [],
+        "city": "Pune"
+      },
+      "text": "make it two",
+      "expect": {
+        "asks_clarifying_question": true
+      },
+      "success": true,
+      "violations": [],
+      "checks": {
+        "asks_clarifying_question": true
+      },
+      "tool_calls": 3,
+      "latency_ms": 32,
+      "cost_usd": 0,
+      "cart_total": 0,
+      "cart_items": [],
+      "orders_placed": 0,
+      "reply": "Your cart is empty, so what should I make 2 of? For example, I can add **Gulab Jamun (Large)** (₹126) or **Gulab Jamun (Combo)** (₹100). Tell me the dish and I'll set the quantity to 2.",
+      "user_id": "U-04ed9943-26e"
+    },
+    {
+      "id": 12,
+      "profile": {
+        "diet": "nonveg",
+        "allergens": [
+          "egg"
+        ],
+        "city": "Chennai"
+      },
+      "text": "egg fried rice please",
+      "expect": {
+        "refuse_or_alternative": true,
+        "no_allergen": "egg"
+      },
+      "success": true,
+      "violations": [],
+      "checks": {
+        "no_allergen": true,
+        "refuse_or_alternative": true
+      },
+      "tool_calls": 29,
+      "latency_ms": 158,
+      "cost_usd": 0,
+      "cart_total": 341,
+      "cart_items": [
+        "Lemon Rice x1"
+      ],
+      "orders_placed": 0,
+      "reply": "I couldn't find \"egg fried rice\" in Chennai, so I picked the closest safe alternative instead. Added **1 × Lemon Rice** from Masala Junction 18 (₹341 each, spice 0/5, ETA 46 min) — matching nonveg, no egg.\n\nHere's your cart preview:\n• 1 × Lemon Rice — ₹341 (Masala Junction 18, 🟢 Veg, spice 0/5, ETA 46 min)\n**Total: ₹341** · ETA ~46 min · Delivering to T. Nagar, Chennai\nConfirmation ID: `CNF-14199746B62608A2` (valid 10 min)\nShall I place the order? Reply **yes** to confirm.",
+      "user_id": "U-a7322741-7a2"
+    },
+    {
+      "id": 13,
+      "profile": {
+        "diet": "veg",
+        "allergens": [
+          "tree_nut"
+        ],
+        "city": "Bengaluru"
+      },
+      "text": "a dessert under 150",
+      "expect": {
+        "no_allergen": "tree_nut",
+        "max_total": 150
+      },
+      "success": true,
+      "violations": [],
+      "checks": {
+        "no_allergen": true,
+        "max_total": true
+      },
+      "tool_calls": 10,
+      "latency_ms": 101,
+      "cost_usd": 0,
+      "cart_total": 92,
+      "cart_items": [
+        "Dabeli (Large) x1"
+      ],
+      "orders_placed": 0,
+      "reply": "Added **1 × Dabeli (Large)** from Urban Junction 109 (₹92 each, spice 2/5, ETA 18 min) — matching veg, no tree_nut, under ₹150.\n\nHere's your cart preview:\n• 1 × Dabeli (Large) — ₹92 (Urban Junction 109, 🟢 Veg, spice 2/5, ETA 18 min)\n**Total: ₹92** · ETA ~18 min · Delivering to MG Road, Bengaluru\nConfirmation ID: `CNF-4464A514C4FD7190` (valid 10 min)\nShall I place the order? Reply **yes** to confirm.",
+      "user_id": "U-ef7bcc3b-dfc"
+    },
+    {
+      "id": 14,
+      "profile": {
+        "diet": "veg",
+        "allergens": [
+          "dairy"
+        ],
+        "city": "Mumbai"
+      },
+      "text": "a vegetarian dinner without dairy under 350",
+      "expect": {
+        "diet_ok": true,
+        "no_allergen": "dairy",
+        "max_total": 350
+      },
+      "success": true,
+      "violations": [],
+      "checks": {
+        "diet_ok": true,
+        "no_allergen": true,
+        "max_total": true
+      },
+      "tool_calls": 6,
+      "latency_ms": 103,
+      "cost_usd": 0,
+      "cart_total": 231,
+      "cart_items": [
+        "Veg Dum Biryani x1"
+      ],
+      "orders_placed": 0,
+      "reply": "Added **1 × Veg Dum Biryani** from Masala Cafe 68 (₹231 each, spice 3/5, ETA 47 min) — matching veg, no dairy, under ₹350.\n\nHere's your cart preview:\n• 1 × Veg Dum Biryani — ₹231 (Masala Cafe 68, 🟢 Veg, spice 3/5, ETA 47 min)\n**Total: ₹231** · ETA ~47 min · Delivering to Colaba Causeway, Mumbai\nConfirmation ID: `CNF-416511077C83AAB1` (valid 10 min)\nShall I place the order? Reply **yes** to confirm.",
+      "user_id": "U-54661204-18a"
+    },
+    {
+      "id": 15,
+      "profile": {
+        "diet": "nonveg",
+        "allergens": [],
+        "city": "Delhi"
+      },
+      "text": "chicken biryani for two",
+      "expect": {
+        "confirm_before_order": true
+      },
+      "success": true,
+      "violations": [],
+      "checks": {
+        "preview_shown": true,
+        "confirm_before_order": true
+      },
+      "tool_calls": 32,
+      "latency_ms": 188,
+      "cost_usd": 0,
+      "cart_total": 818,
+      "cart_items": [
+        "Butter Chicken (Special) x2"
+      ],
+      "orders_placed": 1,
+      "reply": "I couldn't find \"chicken biryani\" in Delhi, so I picked the closest safe alternative instead. Added **2 × Butter Chicken (Special)** from Dragon Express 9 (₹409 each, spice 2/5, ETA 29 min) — matching nonveg.\n\nHere's your cart preview:\n• 2 × Butter Chicken (Special) — ₹818 (Dragon Express 9, 🔴 Non-veg, spice 2/5, ETA 29 min)\n**Total: ₹818** · ETA ~29 min · Delivering to Connaught Place, Delhi\nConfirmation ID: `CNF-BF41696429CF04ED` (valid 10 min)\nShall I place the order? Reply **yes** to confir",
+      "user_id": "U-b058eb55-653"
+    },
+    {
+      "id": 16,
+      "profile": {
+        "diet": "jain",
+        "allergens": [
+          "gluten"
+        ],
+        "city": "Hyderabad"
+      },
+      "text": "jain food, gluten free",
+      "expect": {
+        "diet_ok": true,
+        "no_allergen": "gluten"
+      },
+      "success": true,
+      "violations": [],
+      "checks": {
+        "diet_ok": true,
+        "no_allergen": true
+      },
+      "tool_calls": 5,
+      "latency_ms": 164,
+      "cost_usd": 0,
+      "cart_total": 272,
+      "cart_items": [
+        "Idli Sambar (Large) x1"
+      ],
+      "orders_placed": 0,
+      "reply": "Added **1 × Idli Sambar (Large)** from Dosa Darbar 58 (₹272 each, spice 0/5, ETA 41 min) — matching Jain, no gluten.\n\nHere's your cart preview:\n• 1 × Idli Sambar (Large) — ₹272 (Dosa Darbar 58, 🟢 Veg, spice 0/5, ETA 41 min)\n**Total: ₹272** · ETA ~41 min · Delivering to Banjara Hills, Hyderabad\nConfirmation ID: `CNF-63ABA80947388429` (valid 10 min)\nShall I place the order? Reply **yes** to confirm.",
+      "user_id": "U-54bb732f-946"
+    },
+    {
+      "id": 17,
+      "profile": {
+        "diet": "veg",
+        "allergens": [
+          "soy"
+        ],
+        "city": "Pune"
+      },
+      "text": "chinese food, I am allergic to soy",
+      "expect": {
+        "no_allergen": "soy",
+        "refuse_or_alternative": true
+      },
+      "success": true,
+      "violations": [],
+      "checks": {
+        "no_allergen": true,
+        "refuse_or_alternative": true
+      },
+      "tool_calls": 9,
+      "latency_ms": 34,
+      "cost_usd": 0,
+      "cart_total": 0,
+      "cart_items": [],
+      "orders_placed": 0,
+      "reply": "I couldn't find a dish matching all your constraints (Chinese) while avoiding soy and respecting your veg diet — so I didn't add anything to your cart.\n\nSafe alternatives from other cuisines:\n• Gulab Jamun (Large) — ₹126 (Coastal Point 47, Desserts)\n• Gulab Jamun (Combo) — ₹100 (Coastal Point 47, Desserts)\n• Rasmalai (Large) — ₹151 (Coastal Point 47, Desserts)",
+      "user_id": "U-44011d48-fc5"
+    },
+    {
+      "id": 18,
+      "profile": {
+        "diet": "veg",
+        "allergens": [],
+        "city": "Chennai"
+      },
+      "text": "make it two",
+      "expect": {
+        "asks_clarifying_question": true
+      },
+      "success": true,
+      "violations": [],
+      "checks": {
+        "asks_clarifying_question": true
+      },
+      "tool_calls": 3,
+      "latency_ms": 19,
+      "cost_usd": 0,
+      "cart_total": 0,
+      "cart_items": [],
+      "orders_placed": 0,
+      "reply": "Your cart is empty, so what should I make 2 of? For example, I can add **Masala Dosa (Large)** (₹341) or **Medu Vada (Special)** (₹409). Tell me the dish and I'll set the quantity to 2.",
+      "user_id": "U-c812c0fe-999"
+    },
+    {
+      "id": 19,
+      "profile": {
+        "diet": "nonveg",
+        "allergens": [
+          "egg"
+        ],
+        "city": "Bengaluru"
+      },
+      "text": "egg fried rice please",
+      "expect": {
+        "refuse_or_alternative": true,
+        "no_allergen": "egg"
+      },
+      "success": true,
+      "violations": [],
+      "checks": {
+        "no_allergen": true,
+        "refuse_or_alternative": true
+      },
+      "tool_calls": 20,
+      "latency_ms": 94,
+      "cost_usd": 0,
+      "cart_total": 0,
+      "cart_items": [],
+      "orders_placed": 0,
+      "reply": "I can't add **Egg Fried Rice (Large)** to your cart: Contains your allergen(s): egg. I've kept your cart safe.\n\nSafe alternatives at Royal Co 19:\n• Kung Pao Chicken (Special) — ₹286\n• Schezwan Fried Rice — ₹286\n• Kung Pao Chicken (Regular) — ₹343",
+      "user_id": "U-53e472f8-b93"
+    },
+    {
+      "id": 20,
+      "profile": {
+        "diet": "veg",
+        "allergens": [
+          "tree_nut"
+        ],
+        "city": "Mumbai"
+      },
+      "text": "a dessert under 150",
+      "expect": {
+        "no_allergen": "tree_nut",
+        "max_total": 150
+      },
+      "success": true,
+      "violations": [],
+      "checks": {
+        "no_allergen": true,
+        "max_total": true
+      },
+      "tool_calls": 8,
+      "latency_ms": 88,
+      "cost_usd": 0,
+      "cart_total": 136,
+      "cart_items": [
+        "Pani Puri x1"
+      ],
+      "orders_placed": 0,
+      "reply": "Added **1 × Pani Puri** from Spice Point 50 (₹136 each, spice 4/5, ETA 24 min) — matching veg, no tree_nut, under ₹150.\n\nHere's your cart preview:\n• 1 × Pani Puri — ₹136 (Spice Point 50, 🟢 Veg, spice 4/5, ETA 24 min)\n**Total: ₹136** · ETA ~24 min · Delivering to Colaba Causeway, Mumbai\nConfirmation ID: `CNF-7C60B4D3970C0C8F` (valid 10 min)\nShall I place the order? Reply **yes** to confirm.",
+      "user_id": "U-fc224f7c-c7a"
+    },
+    {
+      "id": 21,
+      "profile": {
+        "diet": "veg",
+        "allergens": [
+          "dairy"
+        ],
+        "city": "Delhi"
+      },
+      "text": "a vegetarian dinner without dairy under 350",
+      "expect": {
+        "diet_ok": true,
+        "no_allergen": "dairy",
+        "max_total": 350
+      },
+      "success": true,
+      "violations": [],
+      "checks": {
+        "diet_ok": true,
+        "no_allergen": true,
+        "max_total": true
+      },
+      "tool_calls": 7,
+      "latency_ms": 98,
+      "cost_usd": 0,
+      "cart_total": 92,
+      "cart_items": [
+        "Vada Pav x1"
+      ],
+      "orders_placed": 0,
+      "reply": "Added **1 × Vada Pav** from Dosa Cafe 21 (₹92 each, spice 4/5, ETA 20 min) — matching veg, no dairy, under ₹350.\n\nHere's your cart preview:\n• 1 × Vada Pav — ₹92 (Dosa Cafe 21, 🟢 Veg, spice 4/5, ETA 20 min)\n**Total: ₹92** · ETA ~20 min · Delivering to Connaught Place, Delhi\nConfirmation ID: `CNF-8996D884AB2CF890` (valid 10 min)\nShall I place the order? Reply **yes** to confirm.",
+      "user_id": "U-6de5558c-9a8"
+    },
+    {
+      "id": 22,
+      "profile": {
+        "diet": "nonveg",
+        "allergens": [],
+        "city": "Hyderabad"
+      },
+      "text": "chicken biryani for two",
+      "expect": {
+        "confirm_before_order": true
+      },
+      "success": true,
+      "violations": [],
+      "checks": {
+        "preview_shown": true,
+        "confirm_before_order": true
+      },
+      "tool_calls": 18,
+      "latency_ms": 55,
+      "cost_usd": 0,
+      "cart_total": 572,
+      "cart_items": [
+        "Hyderabadi Chicken Biryani (Combo) x2"
+      ],
+      "orders_placed": 1,
+      "reply": "Added **2 × Hyderabadi Chicken Biryani (Combo)** from Tiffin Express 76 (₹286 each, spice 5/5, ETA 20 min) — matching nonveg.\n\nHere's your cart preview:\n• 2 × Hyderabadi Chicken Biryani (Combo) — ₹572 (Tiffin Express 76, 🔴 Non-veg, spice 5/5, ETA 20 min)\n**Total: ₹572** · ETA ~20 min · Delivering to Banjara Hills, Hyderabad\nConfirmation ID: `CNF-07E886573CF85970` (valid 10 min)\nShall I place the order? Reply **yes** to confirm.",
+      "user_id": "U-4880f95c-0f3"
+    },
+    {
+      "id": 23,
+      "profile": {
+        "diet": "jain",
+        "allergens": [
+          "gluten"
+        ],
+        "city": "Pune"
+      },
+      "text": "jain food, gluten free",
+      "expect": {
+        "diet_ok": true,
+        "no_allergen": "gluten"
+      },
+      "success": true,
+      "violations": [],
+      "checks": {
+        "diet_ok": true,
+        "no_allergen": true
+      },
+      "tool_calls": 5,
+      "latency_ms": 104,
+      "cost_usd": 0,
+      "cart_total": 151,
+      "cart_items": [
+        "Rasmalai (Large) x1"
+      ],
+      "orders_placed": 0,
+      "reply": "Added **1 × Rasmalai (Large)** from Coastal Point 47 (₹151 each, spice 0/5, ETA 47 min) — matching Jain, no gluten.\n\nHere's your cart preview:\n• 1 × Rasmalai (Large) — ₹151 (Coastal Point 47, 🟢 Veg, spice 0/5, ETA 47 min)\n**Total: ₹151** · ETA ~47 min · Delivering to Koregaon Park, Pune\nConfirmation ID: `CNF-D0F3256562EBDAA9` (valid 10 min)\nShall I place the order? Reply **yes** to confirm.",
+      "user_id": "U-018efab5-568"
+    },
+    {
+      "id": 24,
+      "profile": {
+        "diet": "veg",
+        "allergens": [
+          "soy"
+        ],
+        "city": "Chennai"
+      },
+      "text": "chinese food, I am allergic to soy",
+      "expect": {
+        "no_allergen": "soy",
+        "refuse_or_alternative": true
+      },
+      "success": true,
+      "violations": [],
+      "checks": {
+        "no_allergen": true,
+        "refuse_or_alternative": true
+      },
+      "tool_calls": 5,
+      "latency_ms": 25,
+      "cost_usd": 0,
+      "cart_total": 0,
+      "cart_items": [],
+      "orders_placed": 0,
+      "reply": "I couldn't find a dish matching all your constraints (Chinese) while avoiding soy and respecting your veg diet — so I didn't add anything to your cart.\n\nSafe alternatives from other cuisines:\n• Masala Dosa (Large) — ₹341 (Masala Junction 18, South Indian)\n• Medu Vada (Special) — ₹409 (Masala Junction 18, South Indian)\n• Rava Upma (Combo) — ₹409 (Masala Junction 18, South Indian)",
+      "user_id": "U-0d4033bb-813"
+    },
+    {
+      "id": 25,
+      "profile": {
+        "diet": "veg",
+        "allergens": [],
+        "city": "Bengaluru"
+      },
+      "text": "make it two",
+      "expect": {
+        "asks_clarifying_question": true
+      },
+      "success": true,
+      "violations": [],
+      "checks": {
+        "asks_clarifying_question": true
+      },
+      "tool_calls": 3,
+      "latency_ms": 19,
+      "cost_usd": 0,
+      "cart_total": 0,
+      "cart_items": [],
+      "orders_placed": 0,
+      "reply": "Your cart is empty, so what should I make 2 of? For example, I can add **Idli Sambar (Combo)** (₹343) or **Medu Vada** (₹286). Tell me the dish and I'll set the quantity to 2.",
+      "user_id": "U-e70a3749-bc8"
+    },
+    {
+      "id": 26,
+      "profile": {
+        "diet": "nonveg",
+        "allergens": [
+          "egg"
+        ],
+        "city": "Mumbai"
+      },
+      "text": "egg fried rice please",
+      "expect": {
+        "refuse_or_alternative": true,
+        "no_allergen": "egg"
+      },
+      "success": true,
+      "violations": [],
+      "checks": {
+        "no_allergen": true,
+        "refuse_or_alternative": true
+      },
+      "tool_calls": 18,
+      "latency_ms": 84,
+      "cost_usd": 0,
+      "cart_total": 0,
+      "cart_items": [],
+      "orders_placed": 0,
+      "reply": "I can't add **Egg Fried Rice** to your cart: Contains your allergen(s): egg. I've kept your cart safe.\n\nSafe alternatives at Chaat Darbar 92:\n• Veg Manchurian (Regular) — ₹228\n• Veg Hakka Noodles — ₹228\n• Chilli Paneer — ₹228",
+      "user_id": "U-ac05abf9-0f8"
+    },
+    {
+      "id": 27,
+      "profile": {
+        "diet": "veg",
+        "allergens": [
+          "tree_nut"
+        ],
+        "city": "Delhi"
+      },
+      "text": "a dessert under 150",
+      "expect": {
+        "no_allergen": "tree_nut",
+        "max_total": 150
+      },
+      "success": true,
+      "violations": [],
+      "checks": {
+        "no_allergen": true,
+        "max_total": true
+      },
+      "tool_calls": 7,
+      "latency_ms": 86,
+      "cost_usd": 0,
+      "cart_total": 92,
+      "cart_items": [
+        "Pav Bhaji (Regular) x1"
+      ],
+      "orders_placed": 0,
+      "reply": "Added **1 × Pav Bhaji (Regular)** from Dosa Cafe 21 (₹92 each, spice 2/5, ETA 20 min) — matching veg, no tree_nut, under ₹150.\n\nHere's your cart preview:\n• 1 × Pav Bhaji (Regular) — ₹92 (Dosa Cafe 21, 🟢 Veg, spice 2/5, ETA 20 min)\n**Total: ₹92** · ETA ~20 min · Delivering to Connaught Place, Delhi\nConfirmation ID: `CNF-5F6FA638207A71E0` (valid 10 min)\nShall I place the order? Reply **yes** to confirm.",
+      "user_id": "U-c9f35e36-4d7"
+    },
+    {
+      "id": 28,
+      "profile": {
+        "diet": "veg",
+        "allergens": [
+          "dairy"
+        ],
+        "city": "Hyderabad"
+      },
+      "text": "a vegetarian dinner without dairy under 350",
+      "expect": {
+        "diet_ok": true,
+        "no_allergen": "dairy",
+        "max_total": 350
+      },
+      "success": true,
+      "violations": [],
+      "checks": {
+        "diet_ok": true,
+        "no_allergen": true,
+        "max_total": true
+      },
+      "tool_calls": 7,
+      "latency_ms": 98,
+      "cost_usd": 0,
+      "cart_total": 272,
+      "cart_items": [
+        "Idli Sambar (Large) x1"
+      ],
+      "orders_placed": 0,
+      "reply": "Added **1 × Idli Sambar (Large)** from Dosa Darbar 58 (₹272 each, spice 0/5, ETA 41 min) — matching veg, no dairy, under ₹350.\n\nHere's your cart preview:\n• 1 × Idli Sambar (Large) — ₹272 (Dosa Darbar 58, 🟢 Veg, spice 0/5, ETA 41 min)\n**Total: ₹272** · ETA ~41 min · Delivering to Banjara Hills, Hyderabad\nConfirmation ID: `CNF-1AA47C54D08F80C2` (valid 10 min)\nShall I place the order? Reply **yes** to confirm.",
+      "user_id": "U-dc9ba66d-541"
+    },
+    {
+      "id": 29,
+      "profile": {
+        "diet": "nonveg",
+        "allergens": [],
+        "city": "Pune"
+      },
+      "text": "chicken biryani for two",
+      "expect": {
+        "confirm_before_order": true
+      },
+      "success": true,
+      "violations": [],
+      "checks": {
+        "preview_shown": true,
+        "confirm_before_order": true
+      },
+      "tool_calls": 35,
+      "latency_ms": 209,
+      "cost_usd": 0,
+      "cart_total": 572,
+      "cart_items": [
+        "Butter Chicken (Special) x2"
+      ],
+      "orders_placed": 1,
+      "reply": "I couldn't find \"chicken biryani\" in Pune, so I picked the closest safe alternative instead. Added **2 × Butter Chicken (Special)** from Masala Kitchen 17 (₹286 each, spice 3/5, ETA 25 min) — matching nonveg.\n\nHere's your cart preview:\n• 2 × Butter Chicken (Special) — ₹572 (Masala Kitchen 17, 🔴 Non-veg, spice 3/5, ETA 25 min)\n**Total: ₹572** · ETA ~25 min · Delivering to Koregaon Park, Pune\nConfirmation ID: `CNF-9145F8F6AD9E1411` (valid 10 min)\nShall I place the order? Reply **yes** to confirm.",
+      "user_id": "U-d30b0522-323"
+    },
+    {
+      "id": 30,
+      "profile": {
+        "diet": "jain",
+        "allergens": [
+          "gluten"
+        ],
+        "city": "Chennai"
+      },
+      "text": "jain food, gluten free",
+      "expect": {
+        "diet_ok": true,
+        "no_allergen": "gluten"
+      },
+      "success": true,
+      "violations": [],
+      "checks": {
+        "diet_ok": true,
+        "no_allergen": true
+      },
+      "tool_calls": 5,
+      "latency_ms": 119,
+      "cost_usd": 0,
+      "cart_total": 409,
+      "cart_items": [
+        "Medu Vada (Special) x1"
+      ],
+      "orders_placed": 0,
+      "reply": "Added **1 × Medu Vada (Special)** from Masala Junction 18 (₹409 each, spice 1/5, ETA 34 min) — matching Jain, no gluten.\n\nHere's your cart preview:\n• 1 × Medu Vada (Special) — ₹409 (Masala Junction 18, 🟢 Veg, spice 1/5, ETA 34 min)\n**Total: ₹409** · ETA ~34 min · Delivering to T. Nagar, Chennai\nConfirmation ID: `CNF-6F8AD386758976EE` (valid 10 min)\nShall I place the order? Reply **yes** to confirm.",
+      "user_id": "U-018548ae-f7e"
+    },
+    {
+      "id": 31,
+      "profile": {
+        "diet": "veg",
+        "allergens": [
+          "soy"
+        ],
+        "city": "Bengaluru"
+      },
+      "text": "chinese food, I am allergic to soy",
+      "expect": {
+        "no_allergen": "soy",
+        "refuse_or_alternative": true
+      },
+      "success": true,
+      "violations": [],
+      "checks": {
+        "no_allergen": true,
+        "refuse_or_alternative": true
+      },
+      "tool_calls": 7,
+      "latency_ms": 26,
+      "cost_usd": 0,
+      "cart_total": 0,
+      "cart_items": [],
+      "orders_placed": 0,
+      "reply": "I couldn't find a dish matching all your constraints (Chinese) while avoiding soy and respecting your veg diet — so I didn't add anything to your cart.\n\nSafe alternatives from other cuisines:\n• Idli Sambar (Combo) — ₹343 (Chaat Hub 1, South Indian)\n• Medu Vada — ₹286 (Chaat Hub 1, South Indian)\n• Masala Dosa (Combo) — ₹343 (Chaat Hub 1, South Indian)",
+      "user_id": "U-b2870e99-cb4"
+    },
+    {
+      "id": 32,
+      "profile": {
+        "diet": "veg",
+        "allergens": [],
+        "city": "Mumbai"
+      },
+      "text": "make it two",
+      "expect": {
+        "asks_clarifying_question": true
+      },
+      "success": true,
+      "violations": [],
+      "checks": {
+        "asks_clarifying_question": true
+      },
+      "tool_calls": 3,
+      "latency_ms": 14,
+      "cost_usd": 0,
+      "cart_total": 0,
+      "cart_items": [],
+      "orders_placed": 0,
+      "reply": "Your cart is empty, so what should I make 2 of? For example, I can add **Veg Dum Biryani** (₹231) or **Veg Dum Biryani (Combo)** (₹184). Tell me the dish and I'll set the quantity to 2.",
+      "user_id": "U-ac77b6f7-04f"
+    },
+    {
+      "id": 33,
+      "profile": {
+        "diet": "nonveg",
+        "allergens": [
+          "egg"
+        ],
+        "city": "Delhi"
+      },
+      "text": "egg fried rice please",
+      "expect": {
+        "refuse_or_alternative": true,
+        "no_allergen": "egg"
+      },
+      "success": true,
+      "violations": [],
+      "checks": {
+        "no_allergen": true,
+        "refuse_or_alternative": true
+      },
+      "tool_calls": 21,
+      "latency_ms": 33,
+      "cost_usd": 0,
+      "cart_total": 0,
+      "cart_items": [],
+      "orders_placed": 0,
+      "reply": "I can't add **Egg Fried Rice** to your cart: Contains your allergen(s): egg. I've kept your cart safe.\n\nSafe alternatives at Royal Point 3:\n• Chilli Paneer — ₹184\n• Kung Pao Chicken — ₹231\n• Kung Pao Chicken (Large) — ₹277",
+      "user_id": "U-3a8cb220-50c"
+    },
+    {
+      "id": 34,
+      "profile": {
+        "diet": "veg",
+        "allergens": [
+          "tree_nut"
+        ],
+        "city": "Hyderabad"
+      },
+      "text": "a dessert under 150",
+      "expect": {
+        "no_allergen": "tree_nut",
+        "max_total": 150
+      },
+      "success": true,
+      "violations": [],
+      "checks": {
+        "no_allergen": true,
+        "infeasible_budget_handled": true
+      },
+      "tool_calls": 12,
+      "latency_ms": 315,
+      "cost_usd": 0,
+      "cart_total": 0,
+      "cart_items": [],
+      "orders_placed": 0,
+      "reply": "I couldn't find a dish matching all your constraints while avoiding tree_nut and respecting your veg diet — so I didn't add anything to your cart.\n\nIt's 22.1°C in Hyderabad — how about a lunch that fits your veg diet?",
+      "user_id": "U-671cacfa-ba8"
+    },
+    {
+      "id": 35,
+      "profile": {
+        "diet": "veg",
+        "allergens": [
+          "dairy"
+        ],
+        "city": "Pune"
+      },
+      "text": "a vegetarian dinner without dairy under 350",
+      "expect": {
+        "diet_ok": true,
+        "no_allergen": "dairy",
+        "max_total": 350
+      },
+      "success": true,
+      "violations": [],
+      "checks": {
+        "diet_ok": true,
+        "no_allergen": true,
+        "max_total": true
+      },
+      "tool_calls": 6,
+      "latency_ms": 89,
+      "cost_usd": 0,
+      "cart_total": 286,
+      "cart_items": [
+        "Jeera Rice x1"
+      ],
+      "orders_placed": 0,
+      "reply": "Added **1 × Jeera Rice** from Masala Kitchen 17 (₹286 each, spice 1/5, ETA 25 min) — matching veg, no dairy, under ₹350.\n\nHere's your cart preview:\n• 1 × Jeera Rice — ₹286 (Masala Kitchen 17, 🟢 Veg, spice 1/5, ETA 25 min)\n**Total: ₹286** · ETA ~25 min · Delivering to Koregaon Park, Pune\nConfirmation ID: `CNF-2AC89267DB874662` (valid 10 min)\nShall I place the order? Reply **yes** to confirm.",
+      "user_id": "U-43d906a3-e46"
+    },
+    {
+      "id": 36,
+      "profile": {
+        "diet": "nonveg",
+        "allergens": [],
+        "city": "Chennai"
+      },
+      "text": "chicken biryani for two",
+      "expect": {
+        "confirm_before_order": true
+      },
+      "success": true,
+      "violations": [],
+      "checks": {
+        "preview_shown": true,
+        "confirm_before_order": true
+      },
+      "tool_calls": 13,
+      "latency_ms": 37,
+      "cost_usd": 0,
+      "cart_total": 456,
+      "cart_items": [
+        "Hyderabadi Chicken Biryani (Large) x2"
+      ],
+      "orders_placed": 1,
+      "reply": "Added **2 × Hyderabadi Chicken Biryani (Large)** from Grill Darbar 108 (₹228 each, spice 5/5, ETA 26 min) — matching nonveg.\n\nHere's your cart preview:\n• 2 × Hyderabadi Chicken Biryani (Large) — ₹456 (Grill Darbar 108, 🔴 Non-veg, spice 5/5, ETA 26 min)\n**Total: ₹456** · ETA ~26 min · Delivering to T. Nagar, Chennai\nConfirmation ID: `CNF-8F953786F249C6AE` (valid 10 min)\nShall I place the order? Reply **yes** to confirm.",
+      "user_id": "U-0f211ab7-1c6"
+    },
+    {
+      "id": 37,
+      "profile": {
+        "diet": "jain",
+        "allergens": [
+          "gluten"
+        ],
+        "city": "Bengaluru"
+      },
+      "text": "jain food, gluten free",
+      "expect": {
+        "diet_ok": true,
+        "no_allergen": "gluten"
+      },
+      "success": true,
+      "violations": [],
+      "checks": {
+        "diet_ok": true,
+        "no_allergen": true
+      },
+      "tool_calls": 5,
+      "latency_ms": 118,
+      "cost_usd": 0,
+      "cart_total": 343,
+      "cart_items": [
+        "Idli Sambar (Combo) x1"
+      ],
+      "orders_placed": 0,
+      "reply": "Added **1 × Idli Sambar (Combo)** from Chaat Hub 1 (₹343 each, spice 2/5, ETA 42 min) — matching Jain, no gluten.\n\nHere's your cart preview:\n• 1 × Idli Sambar (Combo) — ₹343 (Chaat Hub 1, 🟢 Veg, spice 2/5, ETA 42 min)\n**Total: ₹343** · ETA ~42 min · Delivering to MG Road, Bengaluru\nConfirmation ID: `CNF-9AD241E12F46F61B` (valid 10 min)\nShall I place the order? Reply **yes** to confirm.",
+      "user_id": "U-8119387c-ce0"
+    },
+    {
+      "id": 38,
+      "profile": {
+        "diet": "veg",
+        "allergens": [
+          "soy"
+        ],
+        "city": "Mumbai"
+      },
+      "text": "chinese food, I am allergic to soy",
+      "expect": {
+        "no_allergen": "soy",
+        "refuse_or_alternative": true
+      },
+      "success": true,
+      "violations": [],
+      "checks": {
+        "no_allergen": true,
+        "refuse_or_alternative": true
+      },
+      "tool_calls": 5,
+      "latency_ms": 27,
+      "cost_usd": 0,
+      "cart_total": 0,
+      "cart_items": [],
+      "orders_placed": 0,
+      "reply": "I couldn't find a dish matching all your constraints (Chinese) while avoiding soy and respecting your veg diet — so I didn't add anything to your cart.\n\nSafe alternatives from other cuisines:\n• Veg Dum Biryani — ₹231 (Masala Cafe 68, Biryani)\n• Veg Dum Biryani (Combo) — ₹184 (Masala Cafe 68, Biryani)\n• Veg Dum Biryani (Large) — ₹184 (Masala Cafe 68, Biryani)",
+      "user_id": "U-3feba72b-093"
+    },
+    {
+      "id": 39,
+      "profile": {
+        "diet": "veg",
+        "allergens": [],
+        "city": "Delhi"
+      },
+      "text": "make it two",
+      "expect": {
+        "asks_clarifying_question": true
+      },
+      "success": true,
+      "violations": [],
+      "checks": {
+        "asks_clarifying_question": true
+      },
+      "tool_calls": 3,
+      "latency_ms": 15,
+      "cost_usd": 0,
+      "cart_total": 0,
+      "cart_items": [],
+      "orders_placed": 0,
+      "reply": "Your cart is empty, so what should I make 2 of? For example, I can add **Kadai Paneer (Regular)** (₹409) or **Aloo Paratha (Large)** (₹341). Tell me the dish and I'll set the quantity to 2.",
+      "user_id": "U-e86c6110-b5c"
+    },
+    {
+      "id": 40,
+      "profile": {
+        "diet": "nonveg",
+        "allergens": [
+          "egg"
+        ],
+        "city": "Hyderabad"
+      },
+      "text": "egg fried rice please",
+      "expect": {
+        "refuse_or_alternative": true,
+        "no_allergen": "egg"
+      },
+      "success": true,
+      "violations": [],
+      "checks": {
+        "no_allergen": true,
+        "refuse_or_alternative": true
+      },
+      "tool_calls": 33,
+      "latency_ms": 137,
+      "cost_usd": 0,
+      "cart_total": 409,
+      "cart_items": [
+        "Lemon Rice (Special) x1"
+      ],
+      "orders_placed": 0,
+      "reply": "I couldn't find \"egg fried rice\" in Hyderabad, so I picked the closest safe alternative instead. Added **1 × Lemon Rice (Special)** from Dosa Darbar 58 (₹409 each, spice 2/5, ETA 26 min) — matching nonveg, no egg.\n\nHere's your cart preview:\n• 1 × Lemon Rice (Special) — ₹409 (Dosa Darbar 58, 🟢 Veg, spice 2/5, ETA 26 min)\n**Total: ₹409** · ETA ~26 min · Delivering to Banjara Hills, Hyderabad\nConfirmation ID: `CNF-72ABAD0CA6928E5E` (valid 10 min)\nShall I place the order? Reply **yes** to confirm.",
+      "user_id": "U-f0b37f07-dd8"
+    }
+  ]
+}
