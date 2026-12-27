@@ -18,12 +18,15 @@ import { createClient, type Client, type InStatement } from '@libsql/client/web'
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 export const ROOT_DIR = path.resolve(__dirname, '..');
 
-const REMOTE_URL = (
+const RAW_REMOTE_URL = (
   process.env.TURSO_DATABASE_URL ||
   process.env.TWIGGY_DATABASE_URL ||
   process.env.LIBSQL_URL ||
   ''
 ).trim();
+// Turso dashboards may hand out `turso://` URLs; @libsql/client speaks `libsql://`
+// (Hrana over HTTP), so normalise the scheme for the libSQL web client.
+const REMOTE_URL = RAW_REMOTE_URL.replace(/^turso:\/\//i, 'libsql://');
 const REMOTE_TOKEN = (
   process.env.TURSO_AUTH_TOKEN ||
   process.env.TWIGGY_DB_TOKEN ||
@@ -33,6 +36,10 @@ const REMOTE_TOKEN = (
 
 /** True when a remote libSQL/Turso database is configured. */
 export const IS_REMOTE_DB = /^(libsql|https?|wss?):\/\//i.test(REMOTE_URL);
+
+if (RAW_REMOTE_URL && !IS_REMOTE_DB) {
+  console.warn(`[db] Ignoring unsupported remote database URL scheme (${RAW_REMOTE_URL.split(':')[0]}://). Using local SQLite.`);
+}
 
 /** Where the local SQLite file lives when no remote DB is configured. */
 export const LOCAL_DB_PATH =
@@ -186,9 +193,11 @@ export function initSchema(): Promise<void> {
   if (!schemaPromise) {
     schemaPromise = (async () => {
       if (IS_REMOTE_DB) {
+        console.log('[db] Using remote libSQL/Turso database');
         const client = getRemoteClient();
         await client.batch(SCHEMA_STATEMENTS.map((sql) => ({ sql })), 'write');
       } else {
+        console.log(`[db] Using local SQLite at ${LOCAL_DB_PATH}`);
         getLocalDb().exec(SCHEMA_SQL);
       }
     })().catch((err) => {

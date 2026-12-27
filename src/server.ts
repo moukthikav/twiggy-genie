@@ -1,7 +1,7 @@
 import express from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
-import { ROOT_DIR, rows } from './db.js';
+import { IS_REMOTE_DB, ROOT_DIR, rows } from './db.js';
 import { seedDatabase } from './seed.js';
 import { handleMcpHttpRequest } from './mcp.js';
 import { authRouter } from './routes/auth.js';
@@ -49,6 +49,7 @@ app.get('/api/health', async (_req, res, next) => {
     res.json({
       ok: true,
       service: 'twiggy-genie',
+      db: IS_REMOTE_DB ? 'remote-libsql' : 'local-sqlite',
       stats: { restaurants: stats.r, dishes: stats.d, users: stats.u, orders: stats.o },
     });
   } catch (err) { next(err); }
